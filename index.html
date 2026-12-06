@@ -339,17 +339,17 @@
         ],
         sources: [["Rome2Rio", "https://www.rome2rio.com/s/Venice/Lucerne"]]
       } },
-    { id: "5", date: "12/20", from: "루체른", to: "스트라스부르", mode: "기차 · 약 3시간 · 바젤 환승 (미예약)",
+    { id: "5", date: "12/20", from: "루체른", to: "스트라스부르", mode: "버스 · 4시간 30분 · FlixBus",
       plan: {
-        pick: "기차 2개 이어 타기 (바젤 환승) 또는 직행 버스",
-        time: "기차 약 2시간 45분~3시간 50분 / 버스 약 5시간",
-        stations: "루체른역 → 바젤 SBB역 → 스트라스부르역",
-        change: "바젤 SBB역에서 1번",
+        pick: "FlixBus 직행 (예매 완료) · 04:25 출발 → 08:55 도착",
+        time: "4시간 30분 (04:25 → 08:55)",
+        stations: "루체른 란덴부르크슈트라세 버스주차장 → 스트라스부르 에투알 광장 (정확한 정류장은 티켓 확인)",
+        change: "없음 (직행)",
         compare: [
           ["빠름", "기차 (바젤 환승)", "약 3시간", "₩94,000~265,000"],
           ["쌈", "버스 (FlixBus)", "5시간", "약 ₩38,000"]
         ],
-        verdict: "기차 추천 (스트라스부르 1박 일정상 오전 기차가 유리)",
+        verdict: "FlixBus 새벽 직행으로 예매 완료",
         links: [
           { label: "Trainline에서 12/20 기차·버스 검색", url: trainline("lucerne", "strasbourg", "2026-12-20"), how: BOTH_TRAIN },
           { label: "Omio에서 루체른→스트라스부르 검색", url: omio("lucerne", "strasbourg", "2026-12-20"), how: OMIO, alt: true }
@@ -393,17 +393,17 @@
         ],
         sources: [["Trainline", "https://www.thetrainline.com"]]
       } },
-    { id: "12", date: "1/5", from: "그라나다", to: "마드리드", mode: "기차 · 약 3시간 30분 · 직행 (미예약)",
+    { id: "12", date: "1/5", from: "그라나다", to: "마드리드", mode: "버스 · 5시간 · ALSA",
       plan: {
-        pick: "Renfe 고속열차 직통",
-        time: "약 3시간 34분~3시간 48분",
-        stations: "그라나다역 → 마드리드 아토차역",
-        change: "없음 (직통)",
+        pick: "ALSA 버스 직행 (예매 완료 · 4명) · 08:00 출발 → 13:00 도착",
+        time: "5시간 (08:00 → 13:00)",
+        stations: "그라나다 버스터미널 → 마드리드 남부 버스터미널 (Estación Sur)",
+        change: "없음 (직행)",
         compare: [
           ["빠름·쌈", "기차 (Renfe 직통)", "3시간 40분", "₩69,000~83,000"],
           ["버스", "ALSA", "5시간", "₩50,000~85,000"]
         ],
-        verdict: "Renfe 고속열차 직통 추천 (공휴일 전날이라 조기 예매 필수)",
+        verdict: "ALSA 버스로 예매 완료",
         links: [
           { label: "Trainline에서 1/5 기차·버스 검색", url: trainline("granada", "madrid", "2027-01-05"), how: BOTH_TRAIN },
           { label: "Omio에서 그라나다→마드리드 검색", url: omio("granada", "madrid", "2027-01-05"), how: OMIO, alt: true }
@@ -418,11 +418,13 @@
     "2": { time: "07:50", station: "로마 테르미니", price: "Italo 직통", by: "혁준", code: "IT-8102" },
     "3": { time: "19:39", station: "피렌체 S.M.N → 메스트레 21:42", price: "Italo 8922", by: "혁준", code: "Italo 8922" },
     "4": { time: "07:18", station: "베네치아 산타 루치아", price: "EuroCity", by: "혁준", code: "EC-37" },
+    "5": { time: "04:25", station: "루체른 란덴부르크슈트라세 → 스트라스부르 08:55", price: "FlixBus", by: "", code: "FlixBus" },
     "6": { time: "12:39", station: "스트라스부르역", price: "Trainline", by: "혁준", code: "Y824GX" },
     "7": { time: "23:00", station: "파리 베르시", price: "야간버스", by: "혁준", code: "01T0D0" },
     "8": { time: "13:00", station: "바르셀로나 엘프라트", price: "부엘링", by: "혁준", code: "VY1178" },
     "9": { time: "10:00", station: "포르투 캄파냥", price: "CP", by: "혁준", code: "CP-OPO" },
     "10": { time: "07:20", station: "리스본 오리엔트", price: "플릭버스", by: "혁준", code: "FLIX-LIS" },
+    "12": { time: "08:00", station: "그라나다 버스터미널 → 마드리드 남부 13:00", price: "ALSA 4명", by: "", code: "ALSA" },
     "13": { time: "21:25", station: "마드리드 바라하스 T4 (KE914)", price: "대한항공", by: "혁준", code: "KE914" }
   };
 
