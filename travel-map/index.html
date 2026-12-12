@@ -176,7 +176,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(/^tl\.(visits|notes|range|minT)$/.test(k))touch()}};
 const region=(()=>{try{return new Intl.DisplayNames(['ko'],{type:'region'})}catch(e){return null}})();
 const COLORS=['#e5383b','#0b84a5','#f6a01a','#6a4c93','#2a9d8f','#d1495b','#1d3557','#8ac926','#ff7f51','#5e60ce'];
 const TYPE={HOME:'집',INFERRED_HOME:'집',WORK:'직장',INFERRED_WORK:'직장',SEARCHED_ADDRESS:'검색한 주소',ALIASED_LOCATION:'저장한 장소'};
@@ -390,7 +390,7 @@ async function shrink(f,m=2048,q=0.85){
   return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('encode')),'image/jpeg',q));
 }
 let saving=Promise.resolve();
-function saveIds(k,ids){photos[k]=ids;saving=saving.then(()=>P.col.doc(docId(k)).set({k,ids})).catch(e=>{$('#phMsg').textContent='사진 목록을 저장하지 못했어요. 잠시 후 다시 해 주세요.'});return saving}
+function saveIds(k,ids){photos[k]=ids;touch();saving=saving.then(()=>P.col.doc(docId(k)).set({k,ids})).catch(e=>{$('#phMsg').textContent='사진 목록을 저장하지 못했어요. 잠시 후 다시 해 주세요.'});return saving}
 async function addPhotos(k,files){
   const msg=$('#phMsg'); msg.dataset.busy='1'; let done=0, fail=0;
   for(const f of files){
@@ -417,6 +417,16 @@ function lightbox(k,i){
 document.addEventListener('keydown',e=>{if(!$('#modal').classList.contains('lb')||!$('#modal').classList.contains('open'))return;if(e.key==='ArrowLeft'&&$('#lbP'))$('#lbP').click();if(e.key==='ArrowRight'&&$('#lbN'))$('#lbN').click();if(e.key==='Escape')closeModal()});
 $('#sheet').addEventListener('click',e=>{const b=e.target.closest('.ph button');if(b)lightbox(sel,+b.dataset.i)});
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='phIn'&&e.target.files.length&&P){const fs=[...e.target.files];e.target.value='';addPhotos(sel,fs)}});
+let syncT=null;
+function touch(){if(!P||!P.sync)return;clearTimeout(syncT);syncT=setTimeout(pushSync,2500)}
+async function pushSync(){
+  if(!P||!P.sync||isSample||RO) return;
+  const d1=$('#d1').value,d2=$('#d2').value, inR=v=>{const d=local(v.s).d;return(!d1||d>=d1)&&(!d2||d<=d2)};
+  const vs=visits.filter(inR).map(({lat,lng,s,e,pid,name,addr,type})=>({lat:+(+lat).toFixed(5),lng:+(+lng).toFixed(5),s,e,pid:pid||'',name:name||'',addr:addr||'',type:type||''}));
+  const keys=new Set(vs.map(keyOf)), nt={}, ph={};
+  for(const k of keys){if(notes[k])nt[k]=notes[k];if((photos[k]||[]).length)ph[k]=photos[k]}
+  try{await P.sync.set({v:1,updated:new Date().toISOString(),range:[d1,d2],minT:+$('#minT').value,visits:vs,notes:nt,photos:ph})}catch(e){}
+}
 function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('travel-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function initLocalPhotos(){
   try{
@@ -441,7 +451,7 @@ async function initPhotos(){
     const [assets,db,user]=await Promise.all([claude.use('assets'),claude.use('db'),claude.use('user')]);
     const uid=user&&await user.id();
     if(!assets||!db||!uid){P=false;renderPhotos();return}
-    P={assets,col:db.collection('data/users/'+uid)}; const cleaned=new Set();
+    P={assets,col:db.collection('data/users/'+uid),sync:db.doc('sync/trip')}; const cleaned=new Set(); setTimeout(touch,3000);
     P.col.onSnapshot(snap=>{const o={};for(const d of snap.docs){const x=d.data();if(x&&typeof x.k==='string'&&x.k.startsWith('sample-')&&!snap.metadata.fromCache&&!cleaned.has(d.id)){cleaned.add(d.id);(x.ids||[]).forEach(i=>assets.delete(i).catch(()=>{}));P.col.doc(d.id).delete().catch(()=>{});continue}if(x&&typeof x.k==='string'&&x.k.startsWith('sample-'))continue;if(x&&typeof x.k==='string'&&Array.isArray(x.ids))o[x.k]=x.ids.filter(i=>typeof i==='string')}photos=o;renderList();if(!$('#phMsg')||!$('#phMsg').dataset.busy)renderPhotos()},()=>{});
     renderPhotos();
   }catch(e){P=false;renderPhotos()}
