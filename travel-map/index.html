@@ -38,7 +38,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
   <div class="wrap">
     <div>
       <h1>내 여행 동선 지도</h1>
-      <p id="sum">타임라인 파일을 불러오면 10분 이상 머문 곳마다 핀이 찍혀요.</p>
+      <p id="sum">타임라인 파일을 불러오면 머문 곳마다 핀이 찍혀요.</p>
       <div id="note"></div>
     </div>
     <div class="acts">
@@ -121,7 +121,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
     <div class="tools">
       <button id="askBtn">Claude에게 장소 설명 받기</button>
       <button id="pasteBtn">받은 설명 붙여넣기</button>
-      <button id="resetBtn">예시로 되돌리기</button>
+      <button id="resetBtn" style="display:none">내 기록 지우기</button>
       <button id="shareBtn" class="pri" style="display:none">가족에게 공유하기 (GitHub에 올리기)</button>
     </div>
     <div id="list"></div>
@@ -181,36 +181,12 @@ const region=(()=>{try{return new Intl.DisplayNames(['ko'],{type:'region'})}catc
 const COLORS=['#e5383b','#0b84a5','#f6a01a','#6a4c93','#2a9d8f','#d1495b','#1d3557','#8ac926','#ff7f51','#5e60ce'];
 const TYPE={HOME:'집',INFERRED_HOME:'집',WORK:'직장',INFERRED_WORK:'직장',SEARCHED_ADDRESS:'검색한 주소',ALIASED_LOCATION:'저장한 장소'};
 
-/* ---------- sample trip ---------- */
-const S=(d,a,b,lat,lng,id)=>({lat,lng,s:`2026-06-0${d}T${a}:00.000+02:00`,e:`2026-06-0${d}T${b}:00.000+02:00`,pid:'sample-'+id,type:''});
-const SAMPLE=[
- S(2,'09:10','09:40',48.8719,2.3316,'hotelP'),S(2,'10:05','13:20',48.8606,2.3376,'louvre'),S(2,'14:00','16:10',48.86,2.3266,'orsay'),S(2,'17:30','19:40',48.8584,2.2945,'eiffel'),S(2,'21:00','23:50',48.8719,2.3316,'hotelP'),
- S(3,'09:30','11:30',48.8867,2.3431,'sacre'),S(3,'12:40','13:00',48.8443,2.373,'gdl'),S(3,'18:10','18:35',46.6907,7.869,'ost'),S(3,'19:40','21:00',46.6974,7.8516,'harder'),
- S(4,'09:00','14:30',46.5475,7.9853,'jungfrau'),S(4,'16:00','16:20',46.6907,7.869,'ost'),
- S(5,'10:00','12:30',41.8902,12.4922,'colosseo'),S(5,'13:10','13:45',41.8986,12.4769,'pantheon'),S(5,'14:00','14:25',41.9009,12.4833,'trevi'),S(5,'21:00','23:40',41.9009,12.5016,'hotelR'),
- S(6,'08:30','12:40',41.9065,12.4536,'vatican'),S(6,'13:00','13:06',41.9022,12.4568,'quick')];
-const SAMPLE_NOTES={
- 'sample-hotelP':{name:'오페라 근처 숙소',desc:'예시 숙소. 오페라 가르니에 주변이라 루브르·마레 쪽으로 걸어 다니기 좋은 위치예요.'},
- 'sample-louvre':{name:'루브르 박물관',desc:'옛 왕궁을 개조한 세계 최대급 미술관. 모나리자, 밀로의 비너스, 사모트라케의 니케가 있어요.',memo:'모나리자 앞 줄이 생각보다 짧았음'},
- 'sample-orsay':{name:'오르세 미술관',desc:'옛 기차역 건물을 쓰는 미술관으로, 모네·르누아르·반 고흐 등 인상파 작품이 모여 있어요.'},
- 'sample-eiffel':{name:'에펠탑',desc:'1889년 파리 만국박람회 때 세워진 철탑. 해 진 뒤 매시 정각에 몇 분간 반짝이는 조명이 켜져요.'},
- 'sample-sacre':{name:'몽마르트르 사크레쾨르 대성당',desc:'파리 북쪽 언덕 위 하얀 대성당. 계단 앞에서 파리 시내가 한눈에 내려다보여요.'},
- 'sample-gdl':{name:'파리 리옹역',desc:'스위스·남프랑스행 TGV가 출발하는 기차역이에요.'},
- 'sample-ost':{name:'인터라켄 동역',desc:'융프라우 지역으로 가는 산악열차의 출발점이 되는 역이에요.'},
- 'sample-harder':{name:'하더쿨름 전망대',desc:'푸니쿨라로 오르는 인터라켄 바로 위 전망대. 두 호수와 아이거·묀히·융프라우 세 봉우리가 보여요.'},
- 'sample-jungfrau':{name:'융프라우요흐',desc:'해발 약 3,454m에 있는 유럽에서 가장 높은 기차역. 알레치 빙하와 얼음 궁전이 있어요.'},
- 'sample-colosseo':{name:'콜로세움',desc:'서기 80년 무렵 완공된 고대 로마의 원형경기장이에요. 바로 옆 포로 로마노와 함께 둘러보는 경우가 많아요.'},
- 'sample-pantheon':{name:'판테온',desc:'2세기에 재건된 로마 신전으로, 지붕 꼭대기 구멍(오쿨루스)이 있는 거대한 콘크리트 돔이 유명해요.'},
- 'sample-trevi':{name:'트레비 분수',desc:'18세기에 완성된 바로크 양식 분수. 뒤돌아 동전을 던지면 로마에 다시 온다는 이야기가 있어요.'},
- 'sample-hotelR':{name:'테르미니 근처 숙소',desc:'예시 숙소. 로마 중앙역 근처라 공항 열차와 지하철 이용이 편해요.'},
- 'sample-vatican':{name:'바티칸 박물관',desc:'교황청의 미술관으로, 미켈란젤로의 천장화가 있는 시스티나 성당으로 이어져요.'}};
-
 /* ---------- state ---------- */
 let visits=store.get('tl.visits',null), isSample=!visits, RO=false, shared=null;
-if(!visits) visits=SAMPLE;
+if(!visits) visits=[];
 let notes=store.get('tl.notes',null);
 if(!notes){notes={};}
-const noteOf=k=>notes[k]||(isSample?SAMPLE_NOTES[k]:null)||{};
+const noteOf=k=>notes[k]||{};
 let day='all', sel=null, cities=[], grid=new Map();
 let P=null, photos={};
 const docId=k=>k.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,180);
@@ -296,7 +272,7 @@ const zoom=d3.zoom().scaleExtent([1,6000]).on('zoom',e=>{root.attr('transform',e
 svg.call(zoom).on('dblclick.zoom',null);
 function size(){const b=$('#mapBox');return [b.clientWidth,b.clientHeight]}
 function fit(list,dur=600){
-  if(LM){const ps=(list&&list.length?list:places);if(!ps.length){LM.setView([48,10],4);return}
+  if(LM){const ps=(list&&list.length?list:places);if(!ps.length){LM.setView([47,10],4);return}
     LM.fitBounds(L.latLngBounds(ps.map(p=>[p.lat,p.lng])),{padding:[48,48],maxZoom:16,animate:dur>0});return}
   const [w,h]=size(); const pts=(list&&list.length?list:places).map(p=>proj([p.lng,p.lat]));
   if(!pts.length){svg.transition().duration(dur).call(zoom.transform,d3.zoomIdentity.translate(w/2-500*w/1000,h/2-560*w/1000).scale(w/1000));return}
@@ -353,6 +329,7 @@ function drawMap(){
 /* ---------- panels ---------- */
 function renderDays(){
   const ds=days();
+  $('#days').style.display=ds.length?'':'none';
   $('#days').innerHTML=`<button data-d="all" class="${day==='all'?'on':''}">전체 ${ds.length}일</button>`+
     ds.map(d=>`<button data-d="${d}" class="${day===d?'on':''}"><span class="dot" style="background:${dayColor(d)}"></span>${fmtDay(d)}</button>`).join('');
 }
@@ -370,7 +347,7 @@ function renderList(){
   $('#list').innerHTML=ds.map(d=>`<div class="dayHead"><span class="dot" style="background:${dayColor(d)}"></span>${fmtDay(d)}</div>`+
     shown.filter(v=>v.L.d===d).map(v=>{const p=pk.get(v.k),n=noteOf(v.k);
       return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${esc(title(p))}</h3><p>${esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
-    ||'<p class="sub">조건에 맞는 장소가 없어요. 날짜나 최소 시간을 바꿔 보세요.</p>';
+    ||(isSample?'<p class="sub">아직 불러온 기록이 없어요. 위의 ‘타임라인 파일 불러오기’를 눌러 주세요. 받는 법은 ‘파일 받는 법’에 있어요.</p>':'<p class="sub">조건에 맞는 장소가 없어요. 날짜나 최소 시간을 바꿔 보세요.</p>');
 }
 function open(k){
   const p=places.find(x=>x.k===k); if(!p) return;
@@ -448,6 +425,9 @@ async function initLocalPhotos(){
     keys.forEach((k,i)=>{localUrl[k]=URL.createObjectURL(vals[i])});
     if(RO){P={ro:true};return}
     photos=store.get('tl.photos',{});
+    {let ch=false;for(const k of Object.keys(photos))if(k.startsWith('sample-')){for(const id of photos[k]){try{await req(tx('readwrite').delete(id))}catch(e){}if(localUrl[id]){URL.revokeObjectURL(localUrl[id]);delete localUrl[id]}}delete photos[k];ch=true}
+     if(ch)store.set('tl.photos',photos);
+     const nn=store.get('tl.notes',null);if(nn&&Object.keys(nn).some(k=>k.startsWith('sample-'))){for(const k of Object.keys(nn))if(k.startsWith('sample-'))delete nn[k];store.set('tl.notes',nn);for(const k of Object.keys(notes))if(k.startsWith('sample-'))delete notes[k]}}
     P={local:true,assets:{
       upload:async b=>{const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);await req(tx('readwrite').put(b,id));localUrl[id]=URL.createObjectURL(b);return{id}},
       delete:async id=>{await req(tx('readwrite').delete(id));URL.revokeObjectURL(localUrl[id]);delete localUrl[id]}},
@@ -461,8 +441,8 @@ async function initPhotos(){
     const [assets,db,user]=await Promise.all([claude.use('assets'),claude.use('db'),claude.use('user')]);
     const uid=user&&await user.id();
     if(!assets||!db||!uid){P=false;renderPhotos();return}
-    P={assets,col:db.collection('data/users/'+uid)};
-    P.col.onSnapshot(snap=>{const o={};for(const d of snap.docs){const x=d.data();if(x&&typeof x.k==='string'&&Array.isArray(x.ids))o[x.k]=x.ids.filter(i=>typeof i==='string')}photos=o;renderList();if(!$('#phMsg')||!$('#phMsg').dataset.busy)renderPhotos()},()=>{});
+    P={assets,col:db.collection('data/users/'+uid)}; const cleaned=new Set();
+    P.col.onSnapshot(snap=>{const o={};for(const d of snap.docs){const x=d.data();if(x&&typeof x.k==='string'&&x.k.startsWith('sample-')&&!snap.metadata.fromCache&&!cleaned.has(d.id)){cleaned.add(d.id);(x.ids||[]).forEach(i=>assets.delete(i).catch(()=>{}));P.col.doc(d.id).delete().catch(()=>{});continue}if(x&&typeof x.k==='string'&&x.k.startsWith('sample-'))continue;if(x&&typeof x.k==='string'&&Array.isArray(x.ids))o[x.k]=x.ids.filter(i=>typeof i==='string')}photos=o;renderList();if(!$('#phMsg')||!$('#phMsg').dataset.busy)renderPhotos()},()=>{});
     renderPhotos();
   }catch(e){P=false;renderPhotos()}
 }
@@ -506,11 +486,11 @@ $('#file').addEventListener('change',async e=>{
   store.set('tl.visits',visits); store.set('tl.notes',notes);
   const d1=$('#d1').value,d2=$('#d2').value, inR=v=>{const d=local(v.s).d;return(!d1||d>=d1)&&(!d2||d<=d2)};
   $('#note').textContent=`새 방문 ${added.toLocaleString()}건 추가${upd?`, ${upd}건 갱신`:''} (이미 있던 기록은 건너뜀). 여행 기간 기록 ${visits.filter(inR).length.toLocaleString()}건.`;
-  day='all'; sel=null; $('#sheet').classList.remove('open'); $('#resetBtn').textContent='내 기록 지우기'; all(true);
+  day='all'; sel=null; $('#sheet').classList.remove('open'); $('#resetBtn').style.display=''; all(true);
 });
-const SAMPLE_NOTE='지금 보이는 건 예시 여행이에요. 내 파일을 불러오면 설정한 여행 기간의 기록만 보여요. 파일은 여러 번 나눠 올려도 계속 합쳐져요.';
-$('#resetBtn').onclick=()=>{if(!isSample){modal(`<h2>내 기록을 지울까요?</h2><p class="msg">불러온 방문 기록과 메모·설명이 이 브라우저에서 모두 지워지고 예시로 돌아가요.</p><div class="row"><button data-x>취소</button><button class="pri" id="rmOk">지우기</button></div>`);$('#rmOk').onclick=()=>{$('#modal').classList.remove('open');doReset()};return}doReset()};
-function doReset(){try{localStorage.removeItem('tl.visits');localStorage.removeItem('tl.notes')}catch(e){} visits=SAMPLE;notes={};isSample=true;$('#note').textContent=SAMPLE_NOTE;$('#resetBtn').textContent='예시로 되돌리기';day='all';all(true)}
+const SAMPLE_NOTE='아직 불러온 기록이 없어요. 타임라인 파일은 여러 번 나눠 올려도 계속 합쳐져요.';
+$('#resetBtn').onclick=()=>{if(!isSample){modal(`<h2>내 기록을 지울까요?</h2><p class="msg">불러온 방문 기록과 메모·설명이 이 브라우저에서 모두 지워져요. 이미 가족에게 공유한 기록은 그대로 남아요.</p><div class="row"><button data-x>취소</button><button class="pri" id="rmOk">지우기</button></div>`);$('#rmOk').onclick=()=>{$('#modal').classList.remove('open');doReset()};return}doReset()};
+function doReset(){try{localStorage.removeItem('tl.visits');localStorage.removeItem('tl.notes')}catch(e){} visits=[];notes={};isSample=true;$('#note').textContent=SAMPLE_NOTE;$('#resetBtn').style.display='none';day='all';all(true)}
 
 /* ---------- modal ---------- */
 function modal(html){$('#mbox').innerHTML=html;$('#modal').classList.add('open')}
@@ -544,7 +524,7 @@ $('#pasteBtn').onclick=()=>{$('#modal').classList.remove('lb');
 /* ---------- boot ---------- */
 {const r=store.get('tl.range',['2026-12-12','2027-01-07']);$('#d1').value=r[0]||'';$('#d2').value=r[1]||'';const m=store.get('tl.minT','10');if([...$('#minT').options].some(o=>o.value===m))$('#minT').value=m}
 $('#note').textContent=isSample?SAMPLE_NOTE:`저장된 내 기록 ${visits.length.toLocaleString()}건을 보여주고 있어요. 새 파일을 올리면 이어서 합쳐져요.`;
-if(!isSample)$('#resetBtn').textContent='내 기록 지우기';
+if(!isSample)$('#resetBtn').style.display='';
 all(false);
 (async()=>{
   try{
@@ -602,7 +582,7 @@ async function shareNow(){
   const g=ghRepo(), tok=store.get('tl.gh','');
   if(!g){modal(`<h2>GitHub 페이지에서만 돼요</h2><p class="msg">가족 공유는 github.io 주소로 연 페이지에서 쓸 수 있어요.</p><div class="row"><button data-x>닫기</button></div>`);return}
   if(!tok){tokenForm();return}
-  if(isSample){modal(`<h2>먼저 내 기록을 불러와 주세요</h2><p class="msg">토큰은 저장됐어요. 타임라인 파일을 불러온 뒤에 다시 누르면 올라가요. 지금은 예시 여행이라 올리지 않아요.</p><div class="row"><button data-x>닫기</button></div>`);return}
+  if(isSample){modal(`<h2>먼저 내 기록을 불러와 주세요</h2><p class="msg">토큰은 저장됐어요. 타임라인 파일을 불러온 뒤에 다시 누르면 올라가요. </p><div class="row"><button data-x>닫기</button></div>`);return}
   modal(`<h2>가족에게 공유하는 중</h2><p class="msg" id="shM">준비 중…</p><div class="row"><button data-x id="shX" disabled>닫기</button></div>`);
   const say=t=>{const m=$('#shM');if(m)m.textContent=t};
   try{
