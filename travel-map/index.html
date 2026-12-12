@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>내 여행 동선 지도</title>
-<meta name="claude:search" content="구글맵 타임라인 JSON 파일을 올리면 10분 이상 머문 장소마다 지도에 핀을 찍어 주는 여행 기록 페이지입니다. 날짜별 동선 선, 머문 시간, 근처 도시, 메모와 장소 설명을 핀마다 볼 수 있습니다. 위치 기록 시각화, 여행 일지, 방문지 지도와 비슷합니다.">
+<meta name="claude:search" content="구글맵 타임라인 JSON 파일을 올리면 정한 시간 이상 머문 장소마다 실제 지도 위에 핀을 찍어 주는 여행 기록 페이지입니다. 날짜별 동선 선, 머문 시간, 근처 도시, 메모와 장소 설명을 핀마다 볼 수 있습니다. 위치 기록 시각화, 여행 일지, 방문지 지도와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1b22);--ink:light-dark(#14232b,#e8eef0);--mute:light-dark(#5b6b73,#9fb0b7);--sea:light-dark(#cfe4ee,#0f2c39);--land:light-dark(#fbfaf5,#1f343d);--edge:light-dark(#b4c3ca,#3c5561);--pin:#e5383b;--line:light-dark(#e3e9ec,#22363f);--card:light-dark(#f4f7f8,#13252e);--acc:light-dark(#0b6e8a,#5cc3df)}
@@ -49,15 +50,18 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 </header>
 
 <style>
-#mapBox{position:relative;height:clamp(340px,58vh,640px);background:var(--sea);border-block:1px solid var(--line);overflow:hidden;touch-action:none}
+#mapBox{position:relative;isolation:isolate;height:clamp(340px,58vh,640px);background:var(--sea);border-block:1px solid var(--line);overflow:hidden;touch-action:none}
 #map{width:100%;height:100%;display:block}
 .land{fill:var(--land);stroke:var(--edge);stroke-width:.6px;vector-effect:non-scaling-stroke}
 .route{fill:none;stroke-width:2.5px;vector-effect:non-scaling-stroke;stroke-dasharray:6 5;opacity:.85}
 .pin{stroke:#fff;cursor:pointer;vector-effect:non-scaling-stroke;stroke-width:2px}
 .pin.on{stroke:var(--ink);stroke-width:3px}
 .city{fill:var(--mute);paint-order:stroke;stroke:var(--land);stroke-width:3px;vector-effect:non-scaling-stroke;pointer-events:none;font-weight:600}
-.mapBtns{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.mapBtns{position:absolute;right:12px;top:12px;z-index:1000;display:flex;flex-direction:column;gap:6px}
 .mapBtns button{width:44px;padding:0;background:var(--bg);font-size:20px;font-weight:600;box-shadow:0 1px 4px #0003}
+ #lmap{position:absolute;inset:0;z-index:0;background:var(--sea)}
+#lmap .leaflet-tooltip{font:600 13px "IBM Plex Sans KR",system-ui,sans-serif}
+#mapNote{position:absolute;left:10px;bottom:10px;z-index:1000;font-size:12px;background:var(--bg);color:var(--mute);padding:4px 8px;border-radius:8px;opacity:.92}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px}
 </style>
 <div id="mapBox">
@@ -67,6 +71,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
     <button id="zin" aria-label="확대">+</button>
     <button id="zout" aria-label="축소">−</button>
     <button id="zfit" aria-label="모든 핀 보기" style="font-size:13px">전체</button>
+    <button id="zsat" aria-label="위성 사진으로 보기" style="font-size:13px;display:none">위성</button>
   </div>
 </div>
 
@@ -83,7 +88,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
   <div class="ctl">
     <label>시작일<input type="date" id="d1"></label>
     <label>종료일<input type="date" id="d2"></label>
-    <label>최소 머문 시간<select id="minT"><option value="10">10분 이상</option><option value="30">30분 이상</option><option value="60">1시간 이상</option></select></label>
+    <label>최소 머문 시간<select id="minT"><option value="3">3분 이상</option><option value="5">5분 이상</option><option value="10" selected>10분 이상</option><option value="20">20분 이상</option><option value="30">30분 이상</option></select></label>
   </div>
   <div class="days" id="days"></div>
 </div>
@@ -165,6 +170,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -289,6 +295,8 @@ const zoom=d3.zoom().scaleExtent([1,6000]).on('zoom',e=>{root.attr('transform',e
 svg.call(zoom).on('dblclick.zoom',null);
 function size(){const b=$('#mapBox');return [b.clientWidth,b.clientHeight]}
 function fit(list,dur=600){
+  if(LM){const ps=(list&&list.length?list:places);if(!ps.length){LM.setView([48,10],4);return}
+    LM.fitBounds(L.latLngBounds(ps.map(p=>[p.lat,p.lng])),{padding:[48,48],maxZoom:16,animate:dur>0});return}
   const [w,h]=size(); const pts=(list&&list.length?list:places).map(p=>proj([p.lng,p.lat]));
   if(!pts.length){svg.transition().duration(dur).call(zoom.transform,d3.zoomIdentity.translate(w/2-500*w/1000,h/2-560*w/1000).scale(w/1000));return}
   const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
@@ -314,9 +322,22 @@ function cityLabels(){
   gCity.selectAll('text').data(vis,d=>d.c[0]+d.c[2]).join('text').attr('class','city')
     .attr('x',d=>d.p[0]).attr('y',d=>d.p[1]).attr('dy','-0.9em').attr('text-anchor','middle').attr('font-size',12/K).text(d=>d.c[0]);
 }
+let LM=null, LL={}, BASE={}, sat=false;
+function drawLeaflet(lines,ps){
+  LL.route.clearLayers(); LL.pin.clearLayers();
+  for(const l of lines) L.polyline(l.ll,{color:dayColor(l.d),weight:3,dashArray:'6 7',opacity:.9}).addTo(LL.route);
+  for(const p of ps){
+    const on=p.k===sel, v=day==='all'?p.vs[0]:p.vs.find(x=>x.L.d===day);
+    const m=L.circleMarker([p.lat,p.lng],{radius:on?11:8,color:on?'#14232b':'#fff',weight:on?3:2,fillColor:dayColor(v.L.d),fillOpacity:1}).addTo(LL.pin);
+    m.bindTooltip(title(p),{direction:'top',offset:[0,-8]});
+    m.on('click',e=>{L.DomEvent.stopPropagation(e);open(p.k)});
+    if(on) m.bringToFront();
+  }
+}
 function drawMap(){
   const ds=days();
-  const lines=ds.filter(d=>day==='all'||d===day).map(d=>({d,pts:shown.filter(v=>v.L.d===d).map(v=>proj([v.lng,v.lat]))})).filter(l=>l.pts.length>1);
+  const lines=ds.filter(d=>day==='all'||d===day).map(d=>{const vs=shown.filter(v=>v.L.d===d);return {d,pts:vs.map(v=>proj([v.lng,v.lat])),ll:vs.map(v=>[v.lat,v.lng])}}).filter(l=>l.pts.length>1);
+  if(LM){drawLeaflet(lines,places.filter(p=>day==='all'||p.vs.some(v=>v.L.d===day)));return}
   gRoute.selectAll('path').data(lines).join('path').attr('class','route').attr('stroke',l=>dayColor(l.d)).attr('d',l=>d3.line()(l.pts));
   const ps=places.filter(p=>day==='all'||p.vs.some(v=>v.L.d===day));
   gPin.selectAll('circle').data(ps,p=>p.k).join('circle').attr('class',p=>'pin'+(p.k===sel?' on':''))
@@ -447,9 +468,24 @@ function all(refit){derive();if(!days().includes(day))day='all';renderDays();ren
 /* ---------- events ---------- */
 $('#days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=b.dataset.d;renderDays();renderList();drawMap();fit(day==='all'?places:places.filter(p=>p.vs.some(v=>v.L.d===day)))});
 $('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;open(b.dataset.k);const p=places.find(x=>x.k===b.dataset.k);fit([p,{lat:p.lat+0.004,lng:p.lng+0.004},{lat:p.lat-0.004,lng:p.lng-0.004}]);$('#mapBox').scrollIntoView({behavior:'smooth',block:'start'})});
-['#d1','#d2','#minT'].forEach(s=>$(s).addEventListener('change',()=>{store.set('tl.range',[$('#d1').value,$('#d2').value]);all(true)}));
-$('#zin').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,2);
-$('#zout').onclick=()=>svg.transition().duration(250).call(zoom.scaleBy,.5);
+['#d1','#d2','#minT'].forEach(s=>$(s).addEventListener('change',()=>{store.set('tl.range',[$('#d1').value,$('#d2').value]);store.set('tl.minT',$('#minT').value);all(true)}));
+$('#zin').onclick=()=>LM?LM.zoomIn():svg.transition().duration(250).call(zoom.scaleBy,2);
+$('#zout').onclick=()=>LM?LM.zoomOut():svg.transition().duration(250).call(zoom.scaleBy,.5);
+$('#zsat').onclick=()=>{if(!LM)return;sat=!sat;LM.removeLayer(sat?BASE.map:BASE.sat);(sat?BASE.sat:BASE.map).addTo(LM);$('#zsat').textContent=sat?'지도':'위성';$('#zsat').setAttribute('aria-label',sat?'일반 지도로 보기':'위성 사진으로 보기')};
+const CARTO='https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+function tileOk(){return new Promise(r=>{const i=new Image(),t=setTimeout(()=>r(false),4000);i.onload=()=>{clearTimeout(t);r(true)};i.onerror=()=>{clearTimeout(t);r(false)};i.src='https://a.basemaps.cartocdn.com/rastertiles/voyager/4/8/5.png'})}
+async function initLeaflet(){
+  if(!window.L||!(await tileOk())){const n=document.createElement('div');n.id='mapNote';n.textContent='실제 지도는 GitHub 페이지에서 보여요';$('#mapBox').appendChild(n);return}
+  const div=document.createElement('div');div.id='lmap';$('#mapBox').prepend(div);
+  $('#map').style.display='none'; const ld=$('#load'); if(ld) ld.remove();
+  LM=L.map(div,{zoomControl:false,worldCopyJump:true});
+  BASE.map=L.tileLayer(CARTO,{subdomains:'abcd',maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(LM);
+  BASE.sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
+  LL.route=L.layerGroup().addTo(LM); LL.pin=L.layerGroup().addTo(LM);
+  LM.on('click',()=>{if(sel)$('#close').click()});
+  $('#zsat').style.display='';
+  drawMap(); fit(null,0);
+}
 $('#zfit').onclick=()=>fit();
 $('#fileBtn').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#file').click()}});
 $('#file').addEventListener('change',async e=>{
@@ -461,7 +497,7 @@ $('#file').addEventListener('change',async e=>{
   if(isSample){visits=[];notes={};} isSample=false;
   const idOf=v=>keyOf(v)+'|'+new Date(v.s).toISOString().slice(0,16);
   const seen=new Map(visits.map(v=>[idOf(v),v])); let added=0,upd=0;
-  for(const v of out){if(dur(v)<10)continue;const id=idOf(v),o=seen.get(id);
+  for(const v of out){if(dur(v)<3)continue;const id=idOf(v),o=seen.get(id);
     if(!o){seen.set(id,v);added++}else if(Date.parse(v.e)>Date.parse(o.e)){seen.set(id,{...o,...v});upd++}}
   visits=[...seen.values()];
   store.set('tl.visits',visits); store.set('tl.notes',notes);
@@ -484,7 +520,7 @@ $('#how').onclick=()=>{$('#modal').classList.remove('lb');modal(`<h2>타임라�
  <div class="row"><button data-x class="pri">알겠어요</button></div>`)};
 function promptText(){
   const lines=places.map(p=>{const v=p.vs[0];return `${p.k} | ${p.lat.toFixed(5)},${p.lng.toFixed(5)} | ${where(p)||'-'} | ${v.L.d} ${v.L.t} (${fmtDur(p.total)})`});
-  return `아래는 내 유럽여행 중 10분 이상 머문 장소 목록이야 (id | 위도,경도 | 근처 도시 | 처음 방문 시각, 머문 시간).\n각 좌표가 어떤 장소인지 추정해서, 한국어로 장소 이름과 2~3문장 설명을 붙여 줘.\n숙소나 역처럼 보이면 그렇게 적어 줘. 답은 아래 형식의 JSON만 코드블록 하나로 줘:\n{"id": {"name": "장소 이름", "desc": "설명"}}\n\n`+lines.join('\n');
+  return `아래는 내 유럽여행 중 ${$('#minT').value}분 이상 머문 장소 목록이야 (id | 위도,경도 | 근처 도시 | 처음 방문 시각, 머문 시간).\n각 좌표가 어떤 장소인지 추정해서, 한국어로 장소 이름과 2~3문장 설명을 붙여 줘.\n숙소나 역처럼 보이면 그렇게 적어 줘. 답은 아래 형식의 JSON만 코드블록 하나로 줘:\n{"id": {"name": "장소 이름", "desc": "설명"}}\n\n`+lines.join('\n');
 }
 $('#askBtn').onclick=()=>{
   const t=promptText();$('#modal').classList.remove('lb');
@@ -503,7 +539,7 @@ $('#pasteBtn').onclick=()=>{$('#modal').classList.remove('lb');
 };
 
 /* ---------- boot ---------- */
-{const r=store.get('tl.range',['2026-12-12','2027-01-07']);$('#d1').value=r[0]||'';$('#d2').value=r[1]||''}
+{const r=store.get('tl.range',['2026-12-12','2027-01-07']);$('#d1').value=r[0]||'';$('#d2').value=r[1]||'';const m=store.get('tl.minT','10');if([...$('#minT').options].some(o=>o.value===m))$('#minT').value=m}
 $('#note').textContent=isSample?SAMPLE_NOTE:`저장된 내 기록 ${visits.length.toLocaleString()}건을 보여주고 있어요. 새 파일을 올리면 이어서 합쳐져요.`;
 if(!isSample)$('#resetBtn').textContent='내 기록 지우기';
 all(false);
@@ -513,11 +549,12 @@ all(false);
     gLand.selectAll('path').data(geo.features).join('path').attr('class','land').attr('d',path);
     cities=cs.sort((a,b)=>b[4]-a[4]);
     for(const c of cities){const k=Math.floor(c[2])+','+Math.floor(c[3]);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(c)}
-    $('#load').remove();
-  }catch(e){$('#load').textContent='지도를 불러오지 못했어요. 핀과 목록은 그대로 쓸 수 있어요.'}
-  all(false); fit(null,0);
+    {const ld=$('#load');if(ld)ld.remove()}
+  }catch(e){const ld=$('#load');if(ld)ld.textContent='지도를 불러오지 못했어요. 핀과 목록은 그대로 쓸 수 있어요.'}
+  all(false); if(!LM) fit(null,0);
 })();
 initPhotos();
+initLeaflet();
 }
 </script>
 </body>

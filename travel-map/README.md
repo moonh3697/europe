@@ -1,6 +1,6 @@
 # 내 여행 동선 지도
 
-구글맵 타임라인 파일을 불러오면 10분 이상 머문 장소마다 지도에 핀을 찍어 주는 페이지예요. 날짜별 동선, 머문 시간, 근처 도시, 메모, 장소 설명, 사진을 핀마다 볼 수 있어요.
+구글맵 타임라인 파일을 불러오면 정한 시간(3·5·10·20·30분) 이상 머문 장소마다 실제 지도 위에 핀을 찍어 주는 페이지예요. 위성 사진으로도 볼 수 있어요. 날짜별 동선, 머문 시간, 근처 도시, 메모, 장소 설명, 사진을 핀마다 볼 수 있어요.
 
 ## 쓰는 법
 
@@ -21,5 +21,6 @@ Settings → Pages → Branch를 `main` / `/ (root)`로 두고 저장하면 몇 
 ## 파일
 
 - `index.html`: 페이지 전체
-- `world.json`: 나라 경계선 (amCharts geodata, worldHigh)
+- 지도 타일: © OpenStreetMap contributors © CARTO, 위성 사진 © Esri
+- `world.json`: 나라 경계선, 실제 지도를 못 불러올 때 대신 쓰는 지도 (amCharts geodata, worldHigh)
 - `cities.json`: 유럽 인구 1만 명 이상 도시 목록 (all-the-cities, GeoNames 기반)
