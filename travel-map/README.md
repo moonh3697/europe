@@ -29,6 +29,6 @@ Settings → Pages → Branch를 `main` / `/ (root)`로 두고 저장하면 몇 
 ## 파일
 
 - `index.html`: 페이지 전체
-- 지도 타일: © OpenStreetMap contributors © CARTO, 위성 사진 © Esri
+- 지도 타일: © OpenStreetMap contributors, 위성 사진 © Esri
 - `world.json`: 나라 경계선, 실제 지도를 못 불러올 때 대신 쓰는 지도 (amCharts geodata, worldHigh)
 - `cities.json`: 유럽 인구 1만 명 이상 도시 목록 (all-the-cities, GeoNames 기반)

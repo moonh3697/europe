@@ -475,14 +475,14 @@ $('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)
 $('#zin').onclick=()=>LM?LM.zoomIn():svg.transition().duration(250).call(zoom.scaleBy,2);
 $('#zout').onclick=()=>LM?LM.zoomOut():svg.transition().duration(250).call(zoom.scaleBy,.5);
 $('#zsat').onclick=()=>{if(!LM)return;sat=!sat;LM.removeLayer(sat?BASE.map:BASE.sat);(sat?BASE.sat:BASE.map).addTo(LM);$('#zsat').textContent=sat?'지도':'위성';$('#zsat').setAttribute('aria-label',sat?'일반 지도로 보기':'위성 사진으로 보기')};
-const CARTO='https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-function tileOk(){return new Promise(r=>{const i=new Image(),t=setTimeout(()=>r(false),4000);i.onload=()=>{clearTimeout(t);r(true)};i.onerror=()=>{clearTimeout(t);r(false)};i.src='https://a.basemaps.cartocdn.com/rastertiles/voyager/4/8/5.png'})}
+const OSM='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+function tileOk(){return new Promise(r=>{const i=new Image(),t=setTimeout(()=>r(false),4000);i.onload=()=>{clearTimeout(t);r(true)};i.onerror=()=>{clearTimeout(t);r(false)};i.src='https://tile.openstreetmap.org/4/8/5.png'})}
 async function initLeaflet(){
   if(!window.L||!(await tileOk())){const n=document.createElement('div');n.id='mapNote';n.textContent='실제 지도는 GitHub 페이지에서 보여요';$('#mapBox').appendChild(n);return}
   const div=document.createElement('div');div.id='lmap';$('#mapBox').prepend(div);
   $('#map').style.display='none'; const ld=$('#load'); if(ld) ld.remove();
   LM=L.map(div,{zoomControl:false,worldCopyJump:true});
-  BASE.map=L.tileLayer(CARTO,{subdomains:'abcd',maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(LM);
+  BASE.map=L.tileLayer(OSM,{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(LM);
   BASE.sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
   LL.route=L.layerGroup().addTo(LM); LL.pin=L.layerGroup().addTo(LM);
   LM.on('click',()=>{if(sel)$('#close').click()});
