@@ -601,8 +601,8 @@ function tokenForm(msg){
 async function shareNow(){
   const g=ghRepo(), tok=store.get('tl.gh','');
   if(!g){modal(`<h2>GitHub 페이지에서만 돼요</h2><p class="msg">가족 공유는 github.io 주소로 연 페이지에서 쓸 수 있어요.</p><div class="row"><button data-x>닫기</button></div>`);return}
-  if(isSample){modal(`<h2>먼저 내 기록을 불러와 주세요</h2><p class="msg">타임라인 파일을 불러온 뒤에 공유할 수 있어요. 지금은 예시 여행이라 올리지 않아요.</p><div class="row"><button data-x>닫기</button></div>`);return}
   if(!tok){tokenForm();return}
+  if(isSample){modal(`<h2>먼저 내 기록을 불러와 주세요</h2><p class="msg">토큰은 저장됐어요. 타임라인 파일을 불러온 뒤에 다시 누르면 올라가요. 지금은 예시 여행이라 올리지 않아요.</p><div class="row"><button data-x>닫기</button></div>`);return}
   modal(`<h2>가족에게 공유하는 중</h2><p class="msg" id="shM">준비 중…</p><div class="row"><button data-x id="shX" disabled>닫기</button></div>`);
   const say=t=>{const m=$('#shM');if(m)m.textContent=t};
   try{
