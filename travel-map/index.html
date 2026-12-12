@@ -122,6 +122,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
       <button id="askBtn">Claude에게 장소 설명 받기</button>
       <button id="pasteBtn">받은 설명 붙여넣기</button>
       <button id="resetBtn">예시로 되돌리기</button>
+      <button id="shareBtn" class="pri" style="display:none">가족에게 공유하기 (GitHub에 올리기)</button>
     </div>
     <div id="list"></div>
   </section>
@@ -205,7 +206,7 @@ const SAMPLE_NOTES={
  'sample-vatican':{name:'바티칸 박물관',desc:'교황청의 미술관으로, 미켈란젤로의 천장화가 있는 시스티나 성당으로 이어져요.'}};
 
 /* ---------- state ---------- */
-let visits=store.get('tl.visits',null), isSample=!visits;
+let visits=store.get('tl.visits',null), isSample=!visits, RO=false, shared=null;
 if(!visits) visits=SAMPLE;
 let notes=store.get('tl.notes',null);
 if(!notes){notes={};}
@@ -379,15 +380,15 @@ function open(k){
   const w=`https://ko.wikipedia.org/wiki/Special:Nearby#/coord/${p.lat},${p.lng}`;
   $('#sheetIn').innerHTML=`<h2>${esc(title(p))}</h2>
    <div class="meta">${esc([where(p),p.addr].filter(Boolean).join(' · '))}${p.vs.length>1?` · ${p.vs.length}번 방문`:''}</div>
-   <p class="desc ${n.desc?'':'empty'}">${n.desc?esc(n.desc):'아직 설명이 없어요. 아래 ‘Claude에게 장소 설명 받기’로 한꺼번에 받거나, 지도 링크에서 확인해 보세요.'}</p>
+   <p class="desc ${n.desc?'':'empty'}">${n.desc?esc(n.desc):(RO?'아직 설명이 없어요.':'아직 설명이 없어요. 아래 ‘Claude에게 장소 설명 받기’로 한꺼번에 받거나, 지도 링크에서 확인해 보세요.')}</p>
    <table>${p.vs.map(v=>`<tr><td>${fmtDay(v.L.d)} ${v.L.t}–${v.E.t}</td><td>${fmtDur(v.m)}</td></tr>`).join('')}</table>
    <div class="links"><a href="${g}" target="_blank" rel="noopener">구글맵에서 보기</a><a href="${w}" target="_blank" rel="noopener">주변 위키백과</a></div>
    <div class="lab">사진</div><div class="ph" id="ph"></div><div id="phMsg"></div>
-   <div class="lab">이름</div><input id="nName" value="${esc(n.name||'')}" placeholder="${esc(title(p))}" style="width:100%;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)">
+   ${RO?(n.memo?`<div class="lab">메모</div><p class="desc">${esc(n.memo)}</p>`:''):`<div class="lab">이름</div><input id="nName" value="${esc(n.name||'')}" placeholder="${esc(title(p))}" style="width:100%;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)">
    <div class="lab">내 메모</div><textarea id="nMemo" placeholder="무엇을 했는지, 뭘 먹었는지 적어 두세요">${esc(n.memo||'')}</textarea>
-   <div class="lab">설명</div><textarea id="nDesc" placeholder="장소 설명">${esc(n.desc||'')}</textarea>`;
+   <div class="lab">설명</div><textarea id="nDesc" placeholder="장소 설명">${esc(n.desc||'')}</textarea>`}`;
   const save=()=>{notes[k]={...noteOf(k),name:$('#nName').value.trim(),memo:$('#nMemo').value,desc:$('#nDesc').value};store.set('tl.notes',notes);renderList();drawMap();$('#sheetIn h2').textContent=title(p)};
-  ['#nName','#nMemo','#nDesc'].forEach(s=>$(s).addEventListener('input',save));
+  if(!RO)['#nName','#nMemo','#nDesc'].forEach(s=>$(s).addEventListener('input',save));
   renderPhotos();
   $('#sheet').classList.add('open');
 }
@@ -396,6 +397,7 @@ svg.on('click',()=>{if(sel){$('#close').click()}});
 
 function renderPhotos(){
   const box=$('#ph'); if(!box||!sel) return;
+  if(RO){const ids=photos[sel]||[];box.innerHTML=ids.map((id,i)=>`<button data-i="${i}" aria-label="사진 ${i+1} 크게 보기"><img alt="" loading="lazy" src="${purl(id)}"></button>`).join('');$('#phMsg').textContent=ids.length?`${ids.length}장`:'사진이 없어요';return}
   if(P===null){box.innerHTML='';$('#phMsg').textContent='사진 기능을 준비하고 있어요…';return}
   if(P===false){box.innerHTML='';$('#phMsg').textContent='이 브라우저에서는 사진을 저장할 수 없어요. claude.ai에 로그인했는지, 비공개 모드가 아닌지 확인해 주세요.';return}
   const ids=photos[sel]||[];
@@ -403,12 +405,12 @@ function renderPhotos(){
     `<label>사진 추가<input type="file" id="phIn" accept="image/*" multiple></label>`;
   if(!$('#phMsg').dataset.busy&&Date.now()-(window.__pm||0)>4000) $('#phMsg').textContent=(ids.length?`${ids.length}장`:'이 장소에서 찍은 사진을 올려 보세요.')+(P.local?' · 사진은 이 기기 브라우저에만 저장돼요':'');
 }
-async function shrink(f){
+async function shrink(f,m=2048,q=0.85){
   const bmp=await createImageBitmap(f,{imageOrientation:'from-image'});
-  const m=2048, r=Math.min(1,m/Math.max(bmp.width,bmp.height));
+  m=m||2048;const r=Math.min(1,m/Math.max(bmp.width,bmp.height));
   const c=document.createElement('canvas'); c.width=Math.round(bmp.width*r); c.height=Math.round(bmp.height*r);
   c.getContext('2d').drawImage(bmp,0,0,c.width,c.height); bmp.close&&bmp.close();
-  return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('encode')),'image/jpeg',0.85));
+  return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('encode')),'image/jpeg',q));
 }
 let saving=Promise.resolve();
 function saveIds(k,ids){photos[k]=ids;saving=saving.then(()=>P.col.doc(docId(k)).set({k,ids})).catch(e=>{$('#phMsg').textContent='사진 목록을 저장하지 못했어요. 잠시 후 다시 해 주세요.'});return saving}
@@ -429,9 +431,9 @@ async function addPhotos(k,files){
 function lightbox(k,i){
   const ids=photos[k]||[]; if(!ids.length) return; i=(i+ids.length)%ids.length;
   $('#modal').classList.add('lb');
-  modal(`<img alt="" src="${purl(ids[i])}"><div class="row"><span class="msg" style="color:#aab">${i+1} / ${ids.length}</span>${ids.length>1?'<button id="lbP">이전</button><button id="lbN">다음</button>':''}<button id="lbD">삭제</button><button data-x>닫기</button></div>`);
+  modal(`<img alt="" src="${purl(ids[i])}"><div class="row"><span class="msg" style="color:#aab">${i+1} / ${ids.length}</span>${ids.length>1?'<button id="lbP">이전</button><button id="lbN">다음</button>':''}${RO?'':'<button id="lbD">삭제</button>'}<button data-x>닫기</button></div>`);
   if(ids.length>1){$('#lbP').onclick=()=>lightbox(k,i-1);$('#lbN').onclick=()=>lightbox(k,i+1)}
-  $('#lbD').onclick=()=>{$('#lbD').outerHTML='<button id="lbY" class="pri">정말 삭제</button>';$('#lbY').onclick=async()=>{
+  if(!RO)$('#lbD').onclick=()=>{$('#lbD').outerHTML='<button id="lbY" class="pri">정말 삭제</button>';$('#lbY').onclick=async()=>{
     const id=ids[i]; await saveIds(k,ids.filter(x=>x!==id)); try{await P.assets.delete(id)}catch(e){}
     renderList(); if(sel===k) renderPhotos(); (photos[k]||[]).length?lightbox(k,i):closeModal()}};
 }
@@ -444,6 +446,7 @@ async function initLocalPhotos(){
     const d=await idb(), tx=(m)=>d.transaction('p',m).objectStore('p'), req=q=>new Promise((ok,no)=>{q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
     const keys=await req(tx('readonly').getAllKeys()), vals=await req(tx('readonly').getAll());
     keys.forEach((k,i)=>{localUrl[k]=URL.createObjectURL(vals[i])});
+    if(RO){P={ro:true};return}
     photos=store.get('tl.photos',{});
     P={local:true,assets:{
       upload:async b=>{const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);await req(tx('readwrite').put(b,id));localUrl[id]=URL.createObjectURL(b);return{id}},
@@ -553,6 +556,96 @@ all(false);
   }catch(e){const ld=$('#load');if(ld)ld.textContent='지도를 불러오지 못했어요. 핀과 목록은 그대로 쓸 수 있어요.'}
   all(false); if(!LM) fit(null,0);
 })();
+/* ---------- family sharing (GitHub) ---------- */
+const TRIP='trip/';
+function enterShared(t){
+  RO=true; shared=t; isSample=false;
+  visits=Array.isArray(t.visits)?t.visits.filter(v=>v&&typeof v.s==='string'&&typeof v.e==='string'&&isFinite(v.lat)&&isFinite(v.lng)):[];
+  notes=t.notes&&typeof t.notes==='object'?t.notes:{};
+  const ph={};for(const [k,ids] of Object.entries(t.photos||{}))if(Array.isArray(ids))ph[k]=ids.filter(f=>typeof f==='string'&&/^[A-Za-z0-9_-]+\.jpg$/.test(f));
+  photos=ph; for(const ids of Object.values(ph))for(const f of ids)localUrl[f]=TRIP+'photos/'+f;
+  P={ro:true};
+  if(Array.isArray(t.range)){$('#d1').value=t.range[0]||'';$('#d2').value=t.range[1]||''}
+  if(t.minT&&[...$('#minT').options].some(o=>o.value===String(t.minT)))$('#minT').value=String(t.minT);
+  document.querySelectorAll('.acts,.tools').forEach(e=>e.style.display='none');
+  $('.list .sub').textContent='핀이나 항목을 누르면 사진과 설명을 볼 수 있어요.';
+  const u=t.updated?new Date(t.updated):null;
+  $('#note').textContent='가족과 공유한 여행 기록이에요'+(u&&!isNaN(u)?` · ${u.getMonth()+1}월 ${u.getDate()}일 ${String(u.getHours()).padStart(2,'0')}:${String(u.getMinutes()).padStart(2,'0')} 업데이트`:'');
+  day='all'; all(true);
+}
+async function loadShared(){
+  if(!isSample||window.claude) return;
+  try{const r=await fetch(TRIP+'trip.json',{cache:'no-store'});if(!r.ok)return;const t=await r.json();if(t&&t.v===1)enterShared(t)}catch(e){}
+}
+const ghRepo=()=>{const h=location.hostname.match(/^([A-Za-z0-9-]+)\.github\.io$/),seg=location.pathname.split('/').filter(Boolean);return h&&seg[0]?{o:h[1],r:seg[0],dir:seg.slice(1).filter(x=>!x.includes('.')).join('/')}:null};
+async function gh(tok,path,opt={}){
+  const r=await fetch('https://api.github.com'+path,{...opt,headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(!r.ok){const e=new Error('gh '+r.status);e.status=r.status;throw e}
+  return r.json();
+}
+const b64=blob=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]);f.onerror=()=>no(f.error);f.readAsDataURL(blob)});
+async function localBlob(id){const d=await idb();return new Promise((ok,no)=>{const q=d.transaction('p').objectStore('p').get(id);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}
+function tokenForm(msg){
+  const g=ghRepo();
+  modal(`<h2>GitHub 토큰 넣기</h2><p class="msg">${msg||'처음 한 번만 하면 돼요. 이 토큰은 이 폰 브라우저에만 저장되고, 이 페이지가 GitHub 저장소에 직접 올릴 때만 써요.'}</p>
+  <ol><li>PC나 폰 브라우저에서 GitHub에 로그인하고 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">새 토큰 만들기</a>를 열어요.</li>
+  <li>Token name은 아무거나(예: travel-map), Expiration은 여행이 끝나는 날 이후로 정해요.</li>
+  <li>Repository access에서 <b>Only select repositories</b> → <b>${esc(g?g.r:'europe')}</b>만 골라요.</li>
+  <li>Permissions → Repository permissions → <b>Contents</b>를 <b>Read and write</b>로 바꿔요.</li>
+  <li>Generate token을 누르고 나온 토큰(github_pat_로 시작)을 복사해 아래에 붙여넣어요.</li></ol>
+  <input id="tokIn" type="password" autocomplete="off" placeholder="github_pat_..." style="width:100%;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)">
+  <p class="msg">토큰은 비밀번호처럼 다른 사람에게 보여주지 마세요.</p>
+  <div class="row"><span class="msg" id="tokM"></span><button data-x>취소</button><button class="pri" id="tokOk">저장하고 올리기</button></div>`);
+  $('#tokOk').onclick=()=>{const t=$('#tokIn').value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(t)){$('#tokM').textContent='토큰 형식이 아니에요';return}store.set('tl.gh',t);shareNow()};
+}
+async function shareNow(){
+  const g=ghRepo(), tok=store.get('tl.gh','');
+  if(!g){modal(`<h2>GitHub 페이지에서만 돼요</h2><p class="msg">가족 공유는 github.io 주소로 연 페이지에서 쓸 수 있어요.</p><div class="row"><button data-x>닫기</button></div>`);return}
+  if(isSample){modal(`<h2>먼저 내 기록을 불러와 주세요</h2><p class="msg">타임라인 파일을 불러온 뒤에 공유할 수 있어요. 지금은 예시 여행이라 올리지 않아요.</p><div class="row"><button data-x>닫기</button></div>`);return}
+  if(!tok){tokenForm();return}
+  modal(`<h2>가족에게 공유하는 중</h2><p class="msg" id="shM">준비 중…</p><div class="row"><button data-x id="shX" disabled>닫기</button></div>`);
+  const say=t=>{const m=$('#shM');if(m)m.textContent=t};
+  try{
+    const d1=$('#d1').value,d2=$('#d2').value, inR=v=>{const d=local(v.s).d;return(!d1||d>=d1)&&(!d2||d<=d2)};
+    const vs=visits.filter(inR).map(({lat,lng,s,e,pid,name,addr,type})=>({lat:+lat.toFixed(5),lng:+lng.toFixed(5),s,e,pid,name,addr,type}));
+    const keys=new Set(vs.map(keyOf));
+    const nt={},ph={};for(const k of keys){if(notes[k])nt[k]=notes[k];if((photos[k]||[]).length)ph[k]=photos[k]}
+    const up=store.get('tl.ghUp',{}), todo=[...new Set(Object.values(ph).flat())].filter(id=>!up[id]);
+    const base=TRIP.replace(/\/$/,''), dir=(g.dir?g.dir+'/':'')+base;
+    say('저장소 확인 중…');
+    const ref=await gh(tok,`/repos/${g.o}/${g.r}/git/ref/heads/main`), head=ref.object.sha;
+    const cm=await gh(tok,`/repos/${g.o}/${g.r}/git/commits/${head}`);
+    const tree=[];
+    let i=0;for(const id of todo){i++;say(`사진 올리는 중 ${i}/${todo.length}…`);
+      const bl=await localBlob(id); if(!bl) continue;
+      let small; try{small=await shrink(bl,1600,0.8)}catch(e){small=bl}
+      const r=await gh(tok,`/repos/${g.o}/${g.r}/git/blobs`,{method:'POST',body:JSON.stringify({content:await b64(small),encoding:'base64'})});
+      tree.push({path:`${dir}/photos/${id}.jpg`,mode:'100644',type:'blob',sha:r.sha});
+    }
+    const phOut={};for(const [k,ids] of Object.entries(ph))phOut[k]=ids.map(id=>id+'.jpg');
+    const trip={v:1,updated:new Date().toISOString(),range:[d1,d2],minT:+$('#minT').value,visits:vs,notes:nt,photos:phOut};
+    say('여행 기록 저장 중…');
+    const tb=await gh(tok,`/repos/${g.o}/${g.r}/git/blobs`,{method:'POST',body:JSON.stringify({content:JSON.stringify(trip),encoding:'utf-8'})});
+    tree.push({path:`${dir}/trip.json`,mode:'100644',type:'blob',sha:tb.sha});
+    const nt2=await gh(tok,`/repos/${g.o}/${g.r}/git/trees`,{method:'POST',body:JSON.stringify({base_tree:cm.tree.sha,tree})});
+    const nc=await gh(tok,`/repos/${g.o}/${g.r}/git/commits`,{method:'POST',body:JSON.stringify({message:`여행 기록 공유 업데이트 (사진 ${todo.length}장)`,tree:nt2.sha,parents:[head]})});
+    await gh(tok,`/repos/${g.o}/${g.r}/git/refs/heads/main`,{method:'PATCH',body:JSON.stringify({sha:nc.sha})});
+    for(const id of todo)up[id]=1; store.set('tl.ghUp',up);
+    const link=location.origin+location.pathname;
+    $('#mbox').innerHTML=`<h2>공유했어요</h2><p class="msg">장소 ${keys.size?new Set(vs.map(keyOf)).size:0}곳, 새 사진 ${todo.length}장을 올렸어요. 1~2분 뒤부터 가족이 아래 링크에서 볼 수 있어요. 사진이나 메모를 더 넣으면 이 버튼을 다시 눌러 주세요.</p>
+      <input readonly value="${esc(link)}" style="width:100%;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)">
+      <div class="row"><span class="msg" id="lkM"></span><button id="tokDel">토큰 지우기</button><button class="pri" id="lkC">링크 복사</button><button data-x>닫기</button></div>`;
+    $('#lkC').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('#lkM').textContent='복사했어요'}catch(e){$('#lkM').textContent='위 주소를 길게 눌러 복사하세요'}};
+    $('#tokDel').onclick=()=>{try{localStorage.removeItem('tl.gh')}catch(e){}$('#lkM').textContent='토큰을 지웠어요'};
+  }catch(e){
+    if(e.status===401||e.status===403||e.status===404){try{localStorage.removeItem('tl.gh')}catch(x){}tokenForm('토큰이 맞지 않거나 권한이 부족해요. europe 저장소에 Contents: Read and write 권한이 있는 토큰을 다시 넣어 주세요.')}
+    else if(e.status===409||e.status===422){say('그 사이 저장소가 바뀌었어요. 다시 한 번 눌러 주세요.');const x=$('#shX');if(x)x.disabled=false}
+    else{say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');const x=$('#shX');if(x)x.disabled=false}
+  }
+}
+$('#shareBtn').onclick=()=>{$('#modal').classList.remove('lb');shareNow()};
+if(!window.claude&&ghRepo())$('#shareBtn').style.display='';
+loadShared();
 initPhotos();
 initLeaflet();
 }
