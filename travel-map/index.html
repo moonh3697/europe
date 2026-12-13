@@ -139,6 +139,9 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 #sheet .rev .st{color:#e0a400;letter-spacing:1px}
 .item .rv{color:var(--ink);font-weight:600}
 #sheet select{min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)}
+.mk{background:none;border:0}.nb{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;color:#fff;font:700 13px/1 "IBM Plex Sans KR",system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px #0006;box-sizing:border-box}.nb.on{border:3px solid #14232b;font-size:15px}
+.pno{fill:#fff;font-weight:700}
+.lno{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;color:#fff;font-size:12px;font-weight:700;margin-right:6px;vertical-align:2px;padding:0 5px}.lno.lodge{padding:0;min-width:0}
 #sheet .desc.empty{color:var(--mute);font-size:14px}
 #sheet table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 14px}
 #sheet td{padding:6px 0;border-bottom:1px solid var(--line)}
@@ -286,8 +289,13 @@ function fit(list,dur=600){
   const k=Math.min(4000,0.8*Math.min(w/Math.max(x1-x0,1e-3),h/Math.max(y1-y0,1e-3)));
   svg.transition().duration(dur).call(zoom.transform,d3.zoomIdentity.translate(w/2-k*(x0+x1)/2,h/2-k*(y0+y1)/2).scale(k));
 }
+const isLodge=p=>/숙소/.test(title(p))||/HOME/.test(p.type||'');
+function seqMap(){const out=new Map();for(const d of days()){let n=0;const m=new Map();for(const v of shown.filter(v=>v.L.d===d)){if(m.has(v.k))continue;const p=places.find(x=>x.k===v.k);m.set(v.k,p&&isLodge(p)?0:++n)}out.set(d,m)}return out}
+const seqOf=(S,p)=>{const m=S.get(day==='all'?p.vs[0].L.d:day);return m?m.get(p.k):undefined};
+const PIN='<svg viewBox="0 0 28 38" width="24" height="33" aria-hidden="true"><path d="M14 1C7 1 1.5 6.6 1.5 13.6 1.5 23 14 37 14 37s12.5-14 12.5-23.4C26.5 6.6 21 1 14 1z" fill="#c1121f" stroke="#fff" stroke-width="2"/><path d="M8 15.5 14 10l6 5.5V21h-4v-4h-4v4H8z" fill="#fff"/></svg>';
 function sizePins(){
-  gPin.selectAll('circle').attr('r',d=>(d.k===sel?9:6.5)/K);
+  gPin.selectAll('circle').attr('r',d=>(d.k===sel?12:9.5)/K);
+  gPin.selectAll('text.pno').attr('font-size',d=>(d.k===sel?13:11)/K);
   gCity.selectAll('text').attr('font-size',12/K);
 }
 function cityLabels(){
@@ -308,12 +316,14 @@ let LM=null, LL={}, BASE={}, sat=false;
 function drawLeaflet(lines,ps){
   LL.route.clearLayers(); LL.pin.clearLayers();
   for(const l of lines) L.polyline(l.ll,{color:dayColor(l.d),weight:3,dashArray:'6 7',opacity:.9}).addTo(LL.route);
+  const S=seqMap();
   for(const p of ps){
     const on=p.k===sel, v=day==='all'?p.vs[0]:p.vs.find(x=>x.L.d===day);
-    const m=L.circleMarker([p.lat,p.lng],{radius:on?11:8,color:on?'#14232b':'#fff',weight:on?3:2,fillColor:dayColor(v.L.d),fillOpacity:1}).addTo(LL.pin);
-    m.bindTooltip(title(p),{direction:'top',offset:[0,-8]});
+    const no=seqOf(S,p),lodge=no===0,c=dayColor(v.L.d),sz=on?32:26;
+    const icon=lodge?L.divIcon({className:'mk',html:PIN,iconSize:[24,33],iconAnchor:[12,32]}):L.divIcon({className:'mk',html:`<span class="nb${on?' on':''}" style="background:${c}">${no??''}</span>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]});
+    const m=L.marker([p.lat,p.lng],{icon,zIndexOffset:on?1000:(lodge?500:0),keyboard:false}).addTo(LL.pin);
+    m.bindTooltip((lodge?'':no?no+'. ':'')+title(p),{direction:'top',offset:[0,lodge?-34:-14]});
     m.on('click',e=>{L.DomEvent.stopPropagation(e);open(p.k)});
-    if(on) m.bringToFront();
   }
 }
 function drawMap(){
@@ -328,6 +338,8 @@ function drawMap(){
     .on('click',(e,p)=>{e.stopPropagation();open(p.k)})
     .selectAll('title').data(p=>[p]).join('title').text(p=>title(p));
   gPin.selectAll('circle.on').raise();
+  const S2=seqMap();
+  gPin.selectAll('text.pno').data(ps,p=>p.k).join('text').attr('class','pno').attr('x',p=>proj([p.lng,p.lat])[0]).attr('y',p=>proj([p.lng,p.lat])[1]).attr('text-anchor','middle').attr('dominant-baseline','central').attr('pointer-events','none').text(p=>{const n=seqOf(S2,p);return n===0?'숙':(n??'')});
   sizePins();
 }
 
@@ -348,10 +360,10 @@ function renderStats(){
 }
 function renderList(){
   const ds=days().filter(d=>day==='all'||d===day);
-  const pk=new Map(places.map(p=>[p.k,p]));
+  const pk=new Map(places.map(p=>[p.k,p])),SQ=seqMap();
   $('#list').innerHTML=ds.map(d=>`<div class="dayHead"><span class="dot" style="background:${dayColor(d)}"></span>${fmtDay(d)}</div>`+
     shown.filter(v=>v.L.d===d).map(v=>{const p=pk.get(v.k),n=noteOf(v.k);
-      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${esc(title(p))}</h3><p>${n.review||n.stars?`<span class="rv">${esc([stars(n.stars),n.review?'“'+n.review+'”':''].filter(Boolean).join(' '))}</span>`:esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
+      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${(()=>{const no=(SQ.get(d)||new Map()).get(v.k);return no===0?'<span class="lno lodge" aria-label="숙소">🏨</span>':no?`<span class="lno" style="background:${dayColor(d)}">${no}</span>`:''})()}${esc(title(p))}</h3><p>${n.review||n.stars?`<span class="rv">${esc([stars(n.stars),n.review?'“'+n.review+'”':''].filter(Boolean).join(' '))}</span>`:esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
     ||(isSample?'<p class="sub">아직 불러온 기록이 없어요. 위의 ‘타임라인 파일 불러오기’를 눌러 주세요. 받는 법은 ‘파일 받는 법’에 있어요.</p>':'<p class="sub">조건에 맞는 장소가 없어요. 날짜나 최소 시간을 바꿔 보세요.</p>');
 }
 function open(k){
