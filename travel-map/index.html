@@ -246,7 +246,7 @@ let places=[], shown=[];
 function derive(){
   const minT=+$('#minT').value, d1=$('#d1').value, d2=$('#d2').value;
   shown=visits.map(v=>({...v,k:keyOf(v),m:dur(v),L:local(v.s),E:local(v.e)}))
-    .filter(v=>v.m>=minT&&(isSample||((!d1||v.L.d>=d1)&&(!d2||v.L.d<=d2))))
+    .filter(v=>(v.m>=minT||v.type==='PHOTO')&&(isSample||((!d1||v.L.d>=d1)&&(!d2||v.L.d<=d2))))
     .sort((a,b)=>Date.parse(a.s)-Date.parse(b.s));
   const by=new Map();
   for(const v of shown){let p=by.get(v.k);if(!p){p={k:v.k,lat:v.lat,lng:v.lng,pid:v.pid,name:v.name,addr:v.addr,type:v.type,vs:[]};by.set(v.k,p)}p.vs.push(v)}
