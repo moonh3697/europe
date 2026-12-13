@@ -139,7 +139,6 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 #sheet .rev .st{color:#e0a400;letter-spacing:1px}
 .item .rv{color:var(--ink);font-weight:600}
 #sheet select{min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)}
-#sheet ul.fam{margin:4px 0 8px;padding-left:18px}#sheet ul.fam li{margin:3px 0}
 #sheet .desc.empty{color:var(--mute);font-size:14px}
 #sheet table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 14px}
 #sheet td{padding:6px 0;border-bottom:1px solid var(--line)}
@@ -352,7 +351,7 @@ function renderList(){
   const pk=new Map(places.map(p=>[p.k,p]));
   $('#list').innerHTML=ds.map(d=>`<div class="dayHead"><span class="dot" style="background:${dayColor(d)}"></span>${fmtDay(d)}</div>`+
     shown.filter(v=>v.L.d===d).map(v=>{const p=pk.get(v.k),n=noteOf(v.k);
-      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${esc(title(p))}</h3><p>${n.review||n.stars?`<span class="rv">${esc([stars(n.stars),n.review?'“'+n.review+'”':''].filter(Boolean).join(' '))}</span>`:esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}${(fam[v.k]||[]).length?`<br>💬${fam[v.k].length}`:''}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
+      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${esc(title(p))}</h3><p>${n.review||n.stars?`<span class="rv">${esc([stars(n.stars),n.review?'“'+n.review+'”':''].filter(Boolean).join(' '))}</span>`:esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
     ||(isSample?'<p class="sub">아직 불러온 기록이 없어요. 위의 ‘타임라인 파일 불러오기’를 눌러 주세요. 받는 법은 ‘파일 받는 법’에 있어요.</p>':'<p class="sub">조건에 맞는 장소가 없어요. 날짜나 최소 시간을 바꿔 보세요.</p>');
 }
 function open(k){
@@ -366,7 +365,6 @@ function open(k){
    ${n.review||n.stars?`<p class="rev">${n.stars?`<span class="st" aria-label="별점 ${+n.stars}점">${stars(n.stars)}</span> `:''}${n.review?esc('“'+n.review+'”'):''}</p>`:''}
    <p class="desc ${n.desc?'':'empty'}">${n.desc?esc(n.desc):(RO?'아직 설명이 없어요.':'아직 설명이 없어요. 아래 ‘Claude에게 장소 설명 받기’로 한꺼번에 받거나, 지도 링크에서 확인해 보세요.')}</p>
    <table>${p.vs.map(v=>`<tr><td>${fmtDay(v.L.d)} ${v.L.t}–${v.E.t}</td><td>${fmtDur(v.m)}</td></tr>`).join('')}</table>
-   ${famHtml(k,p)}
    <div class="links"><a href="${g}" target="_blank" rel="noopener">구글맵에서 보기</a><a href="${w}" target="_blank" rel="noopener">주변 위키백과</a></div>
    <div class="lab">사진</div><div class="ph" id="ph"></div><div id="phMsg"></div>
    ${RO?(n.memo?`<div class="lab">메모</div><p class="desc">${esc(n.memo)}</p>`:''):`<div class="lab">이름</div><input id="nName" value="${esc(n.name||'')}" placeholder="${esc(title(p))}" style="width:100%;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)">
@@ -511,22 +509,6 @@ const SAMPLE_NOTE='아직 불러온 기록이 없어요. 타임라인 파일은 
 $('#resetBtn').onclick=()=>{if(!isSample){modal(`<h2>내 기록을 지울까요?</h2><p class="msg">불러온 방문 기록과 메모·설명이 이 브라우저에서 모두 지워져요. 이미 가족에게 공유한 기록은 그대로 남아요.</p><div class="row"><button data-x>취소</button><button class="pri" id="rmOk">지우기</button></div>`);$('#rmOk').onclick=()=>{$('#modal').classList.remove('open');doReset()};return}doReset()};
 function doReset(){try{localStorage.removeItem('tl.visits');localStorage.removeItem('tl.notes')}catch(e){} visits=[];notes={};isSample=true;$('#note').textContent=SAMPLE_NOTE;$('#resetBtn').style.display='none';day='all';all(true)}
 
-
-/* ---------- family one-line reviews (Google Form) ---------- */
-const FAM={form:'',place:'',csv:''};
-let fam={};
-function parseCSV(s){const rows=[];let row=[],f='',q=false;for(let i=0;i<s.length;i++){const c=s[i];
-  if(q){if(c==='"'){if(s[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
-  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&s[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}
-  if(f||row.length){row.push(f);rows.push(row)}return rows}
-async function loadFam(){if(!FAM.csv)return;try{const r=await fetch(FAM.csv,{cache:'no-store'});if(!r.ok)return;const rows=parseCSV(await r.text());const h=rows.shift()||[];
-  const col=re=>h.findIndex(x=>re.test(x||''));const ip=col(/장소/),iw=col(/누가|이름|작성/),ir=col(/한줄평|후기|한마디/);if(ip<0||ir<0)return;
-  const o={};for(const row of rows){const m=/\[([^\]]+)\]\s*$/.exec(row[ip]||'');const k=m?m[1].trim():(row[ip]||'').trim(),t=(row[ir]||'').trim();if(!k||!t)continue;(o[k]=o[k]||[]).push({who:(iw>=0?row[iw]||'':'').trim().slice(0,20),t:t.slice(0,200)})}
-  fam=o;renderList();if(sel&&$('#sheet').classList.contains('open'))open(sel)}catch(e){}}
-function famHtml(k,p){const L=fam[k]||[];if(!FAM.form&&!L.length)return'';
-  const link=FAM.form?`${FAM.form}${FAM.form.includes('?')?'&':'?'}usp=pp_url&entry.${FAM.place}=${encodeURIComponent(title(p)+' ['+k+']')}`:'';
-  return `<div class="lab">가족 한줄평</div>${L.length?`<ul class="fam">${L.map(x=>`<li>${x.who?`<b>${esc(x.who)}</b> `:''}${esc(x.t)}</li>`).join('')}</ul>`:'<p class="desc empty">아직 남긴 한줄평이 없어요.</p>'}${link&&/^https:\/\/docs\.google\.com\//.test(link)?`<div class="links"><a href="${esc(link)}" target="_blank" rel="noopener">✏️ 한줄평 남기기</a></div><p class="desc empty" style="font-size:13px">남기면 몇 분 뒤 여기에 보여요.</p>`:''}`}
-
 /* ---------- modal ---------- */
 function modal(html){$('#mbox').innerHTML=html;$('#modal').classList.add('open')}
 function closeModal(){$('#modal').classList.remove('open','lb')}
@@ -660,7 +642,7 @@ async function shareNow(){
 }
 $('#shareBtn').onclick=()=>{$('#modal').classList.remove('lb');shareNow()};
 if(!window.claude&&ghRepo())$('#shareBtn').style.display='';
-loadShared().then(()=>{loadFam();setInterval(loadFam,120000)});
+loadShared();
 initPhotos();
 initLeaflet();
 }
