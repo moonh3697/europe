@@ -135,6 +135,10 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 #sheet h2{font-size:24px;padding-right:56px}
 #sheet .meta{color:var(--mute);font-size:14px;margin:6px 0 12px}
 #sheet .desc{font-size:16px;margin:0 0 14px;white-space:pre-wrap}
+#sheet .rev{font-size:17px;font-weight:600;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--card)}
+#sheet .rev .st{color:#e0a400;letter-spacing:1px}
+.item .rv{color:var(--ink);font-weight:600}
+#sheet select{min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)}
 #sheet .desc.empty{color:var(--mute);font-size:14px}
 #sheet table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 14px}
 #sheet td{padding:6px 0;border-bottom:1px solid var(--line)}
@@ -187,6 +191,7 @@ if(!visits) visits=[];
 let notes=store.get('tl.notes',null);
 if(!notes){notes={};}
 const noteOf=k=>notes[k]||{};
+const stars=s=>{s=Math.max(0,Math.min(5,Math.round(+s||0)));return s?'★'.repeat(s)+'☆'.repeat(5-s):''};
 let day='all', sel=null, cities=[], grid=new Map();
 let P=null, photos={};
 const docId=k=>k.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,180);
@@ -346,7 +351,7 @@ function renderList(){
   const pk=new Map(places.map(p=>[p.k,p]));
   $('#list').innerHTML=ds.map(d=>`<div class="dayHead"><span class="dot" style="background:${dayColor(d)}"></span>${fmtDay(d)}</div>`+
     shown.filter(v=>v.L.d===d).map(v=>{const p=pk.get(v.k),n=noteOf(v.k);
-      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${esc(title(p))}</h3><p>${esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
+      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${esc(title(p))}</h3><p>${n.review||n.stars?`<span class="rv">${esc([stars(n.stars),n.review?'“'+n.review+'”':''].filter(Boolean).join(' '))}</span>`:esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
     ||(isSample?'<p class="sub">아직 불러온 기록이 없어요. 위의 ‘타임라인 파일 불러오기’를 눌러 주세요. 받는 법은 ‘파일 받는 법’에 있어요.</p>':'<p class="sub">조건에 맞는 장소가 없어요. 날짜나 최소 시간을 바꿔 보세요.</p>');
 }
 function open(k){
@@ -357,15 +362,17 @@ function open(k){
   const w=`https://ko.wikipedia.org/wiki/Special:Nearby#/coord/${p.lat},${p.lng}`;
   $('#sheetIn').innerHTML=`<h2>${esc(title(p))}</h2>
    <div class="meta">${esc([where(p),p.addr].filter(Boolean).join(' · '))}${p.vs.length>1?` · ${p.vs.length}번 방문`:''}</div>
+   ${n.review||n.stars?`<p class="rev">${n.stars?`<span class="st" aria-label="별점 ${+n.stars}점">${stars(n.stars)}</span> `:''}${n.review?esc('“'+n.review+'”'):''}</p>`:''}
    <p class="desc ${n.desc?'':'empty'}">${n.desc?esc(n.desc):(RO?'아직 설명이 없어요.':'아직 설명이 없어요. 아래 ‘Claude에게 장소 설명 받기’로 한꺼번에 받거나, 지도 링크에서 확인해 보세요.')}</p>
    <table>${p.vs.map(v=>`<tr><td>${fmtDay(v.L.d)} ${v.L.t}–${v.E.t}</td><td>${fmtDur(v.m)}</td></tr>`).join('')}</table>
    <div class="links"><a href="${g}" target="_blank" rel="noopener">구글맵에서 보기</a><a href="${w}" target="_blank" rel="noopener">주변 위키백과</a></div>
    <div class="lab">사진</div><div class="ph" id="ph"></div><div id="phMsg"></div>
    ${RO?(n.memo?`<div class="lab">메모</div><p class="desc">${esc(n.memo)}</p>`:''):`<div class="lab">이름</div><input id="nName" value="${esc(n.name||'')}" placeholder="${esc(title(p))}" style="width:100%;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)">
+   <div class="lab">한줄평 (가족에게도 보여요)</div><div style="display:flex;gap:8px"><select id="nStars" aria-label="별점">${[0,5,4,3,2,1].map(s=>`<option value="${s}" ${(+n.stars||0)===s?'selected':''}>${s?stars(s):'별점 없음'}</option>`).join('')}</select><input id="nRev" maxlength="80" value="${esc(n.review||'')}" placeholder="예: 마리토초 인생 빵!" style="flex:1;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)"></div>
    <div class="lab">내 메모</div><textarea id="nMemo" placeholder="무엇을 했는지, 뭘 먹었는지 적어 두세요">${esc(n.memo||'')}</textarea>
    <div class="lab">설명</div><textarea id="nDesc" placeholder="장소 설명">${esc(n.desc||'')}</textarea>`}`;
-  const save=()=>{notes[k]={...noteOf(k),name:$('#nName').value.trim(),memo:$('#nMemo').value,desc:$('#nDesc').value};store.set('tl.notes',notes);renderList();drawMap();$('#sheetIn h2').textContent=title(p)};
-  if(!RO)['#nName','#nMemo','#nDesc'].forEach(s=>$(s).addEventListener('input',save));
+  const save=()=>{notes[k]={...noteOf(k),name:$('#nName').value.trim(),memo:$('#nMemo').value,desc:$('#nDesc').value,review:$('#nRev').value.trim(),stars:+$('#nStars').value};store.set('tl.notes',notes);renderList();drawMap();$('#sheetIn h2').textContent=title(p)};
+  if(!RO){['#nName','#nMemo','#nDesc','#nRev'].forEach(s=>$(s).addEventListener('input',save));$('#nStars').addEventListener('change',save)}
   renderPhotos();
   $('#sheet').classList.add('open');
 }
