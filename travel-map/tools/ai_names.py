@@ -57,8 +57,11 @@ def ask(text, images):
                                  headers={'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github+json'})
     for i in range(3):
         try:
-            r = json.loads(urllib.request.urlopen(req, timeout=90).read())
-            t = r['choices'][0]['message']['content']
+            raw = urllib.request.urlopen(req, timeout=90).read()
+            try: r = json.loads(raw)
+            except Exception: print('AI raw', raw[:300]); raise
+            t = r['choices'][0]['message']['content'] or ''
+            if '{' not in t: print('AI text', t[:300])
             return json.loads(t[t.find('{'):t.rfind('}') + 1])
         except urllib.error.HTTPError as e:
             print('AI error', e.code, e.read()[:300]); 
