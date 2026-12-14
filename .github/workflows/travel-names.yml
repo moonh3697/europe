@@ -1,0 +1,28 @@
+name: 여행 지도 빈 장소 이름·설명 채우기
+on:
+  push:
+    branches: [main]
+    paths: ['travel-map/trip/trip.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: travel-names
+  cancel-in-progress: false
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 일정표·위키백과로 빈 이름·설명 채우기
+        run: python3 travel-map/tools/fill_names.py
+      - name: 바뀐 내용 저장
+        run: |
+          git diff --quiet -- travel-map/trip/trip.json && exit 0
+          git config user.name "travel-map-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add travel-map/trip/trip.json
+          git commit -m "여행 기록: 빈 장소 이름·설명 자동 채움"
+          for i in 1 2 3; do git push && exit 0; git pull --rebase || exit 1; done
+          exit 1

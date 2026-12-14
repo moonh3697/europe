@@ -657,6 +657,11 @@ async function shareNow(){
     else{say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');const x=$('#shX');if(x)x.disabled=false}
   }
 }
+const upDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('tm-upq',1);r.onupgradeneeded=()=>r.result.createObjectStore('q');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function qPut(items){try{const d=await upDB();await new Promise((ok,no)=>{const tx=d.transaction('q','readwrite');tx.objectStore('q').put(items.map(i=>({blob:i.small,ll:i.ll,t:i.t,om:i.om})),'pending');tx.oncomplete=ok;tx.onerror=()=>no(tx.error)})}catch(e){}}
+async function qGet(){try{const d=await upDB();return await new Promise(ok=>{const r=d.transaction('q').objectStore('q').get('pending');r.onsuccess=()=>ok(r.result||null);r.onerror=()=>ok(null)})}catch(e){return null}}
+async function qClear(){try{const d=await upDB();await new Promise(ok=>{const tx=d.transaction('q','readwrite');tx.objectStore('q').delete('pending');tx.oncomplete=ok;tx.onerror=ok})}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.__ghRetry){const r=window.__ghRetry;window.__ghRetry=null;setTimeout(r,800)}});
 function ownRevHtml(n){return `<div class="lab">내 한줄평 (부모님도 봐요)</div><div style="display:flex;gap:8px"><select id="oStars" aria-label="별점" style="min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 8px;font-size:16px;background:var(--card)">${[0,5,4,3,2,1].map(s=>`<option value="${s}" ${(+n.stars||0)===s?'selected':''}>${s?stars(s):'별점 없음'}</option>`).join('')}</select><input id="oRev" maxlength="80" value="${esc(n.review||'')}" placeholder="예: 마리토초 인생 빵!" style="flex:1;min-width:0;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)"></div><div class="links"><button class="pri" id="oSave">한줄평 저장</button></div>`}
 /* ---------- owner: add photos / timeline straight to GitHub ---------- */
 const OWN=(()=>{try{if(location.hash==='#me')localStorage.setItem('tl.owner','1');if(location.hash==='#notme'){localStorage.removeItem('tl.owner');localStorage.removeItem('tl.gh')}return localStorage.getItem('tl.owner')==='1'||!!localStorage.getItem('tl.gh')}catch(e){return false}})();
@@ -706,7 +711,7 @@ async function autoName(trip,v,P){const k=keyOf(v),n=trip.notes[k]||{};if(n.name
   for(const f of Object.keys(o))if(o[f]===''||o[f]==null)delete o[f];
   if(Object.keys(o).length)trip.notes[k]=o}
 function askToken(retry,msg){tokenForm(msg);const b=$('#tokOk');if(b)b.onclick=()=>{const t=$('#tokIn').value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(t)){$('#tokM').textContent='토큰 형식이 아니에요';return}store.set('tl.gh',t);retry()}}
-async function ghCommit(work,retry){
+async function ghCommit(work,retry,onDone){window.__ghRetry=null;
   const g=ghRepo(),tok=store.get('tl.gh','');$('#modal').classList.remove('lb');
   if(!g)return;if(!tok){askToken(retry);return}
   modal(`<h2>올리는 중</h2><p class="msg" id="ouM">준비 중…</p><div class="row"><button data-x id="ouX" disabled>닫기</button></div>`);
@@ -728,16 +733,18 @@ async function ghCommit(work,retry){
       const nc=await gh(tok,`/repos/${g.o}/${g.r}/git/commits`,{method:'POST',body:JSON.stringify({message:res.msg,tree:nt.sha,parents:[head]})});
       try{await gh(tok,`/repos/${g.o}/${g.r}/git/refs/heads/main`,{method:'PATCH',body:JSON.stringify({sha:nc.sha})})}catch(e){if((e.status===409||e.status===422)&&attempt===0)continue;throw e}
       enterShared(trip);for(const [fn,bl] of Object.entries(local))localUrl[fn]=URL.createObjectURL(bl);all(false);
-      $('#mbox').innerHTML=`<h2>올렸어요</h2><p class="msg">${esc(res.done)}</p><p class="msg">부모님 화면에는 1~3분 뒤에 보여요.</p><div class="row"><button data-x class="pri">확인</button></div>`;return}
+      if(onDone)try{await onDone()}catch(e){}
+      $('#mbox').innerHTML=`<h2>올렸어요</h2><p class="msg">${esc(res.done)}</p><p class="msg">부모님 화면에는 1~3분 뒤에 보여요. 이름·설명이 빈 새 장소는 GitHub이 1~2분 안에 자동으로 채워요.</p><div class="row"><button data-x class="pri">확인</button></div>`;return}
   }catch(e){if(e&&(e.status===401||e.status===403||e.status===404)){try{localStorage.removeItem('tl.gh')}catch(x){}askToken(retry,'토큰이 맞지 않거나 권한이 부족해요. europe 저장소에 Contents: Read and write 권한이 있는 토큰을 다시 넣어 주세요.');return}
-    say('중간에 끊겼어요. 다른 앱에 다녀오면 휴대폰이 이 창을 멈출 수 있어요. 아직 저장되지 않았으니 다시 시도를 눌러 주세요.');free();const x=$('#ouX');if(x&&!$('#ouR')){x.insertAdjacentHTML('beforebegin','<button class="pri" id="ouR">다시 시도</button>');$('#ouR').onclick=()=>retry()}}
+    window.__ghRetry=retry;say('중간에 끊겼어요. 이 화면으로 돌아오면 자동으로 이어서 올려요. (다시 시도를 눌러도 돼요)');free();const x=$('#ouX');if(x&&!$('#ouR')){x.insertAdjacentHTML('beforebegin','<button class="pri" id="ouR">다시 시도</button>');$('#ouR').onclick=()=>retry()}}
 }
-function ownerPhotos(fs){
-  let items=null;
+async function ownerPhotos(fs,prepared){
+  let items=prepared||null;
+  if(!items){$('#modal').classList.remove('lb');modal(`<h2>사진 준비 중</h2><p class="msg" id="ouM">사진에 담긴 시간과 위치를 읽고 있어요…</p>`);items=[];for(const f of fs){let x=null;try{x=exifOf(await f.arrayBuffer())}catch(e){}const st=shotTime(x);const it={ll:x&&x.ll||null,t:st?st.t:null,om:st?st.om:null};try{it.small=await shrink(f,1600,0.8)}catch(e){it.small=null}items.push(it)}
+    await qPut(items.filter(i=>i.small))}
   const work=async(trip,say)=>{
-    if(!items){say('사진에 담긴 시간과 위치를 읽고 있어요…');items=[];for(const f of fs){let x=null;try{x=exifOf(await f.arrayBuffer())}catch(e){}const st=shotTime(x);const it={f,ll:x&&x.ll,t:st&&st.t,om:st&&st.om};try{it.small=await shrink(f,1600,0.8)}catch(e){it.small=null}items.push(it)}}
-    const P=await loadPlan(),toKey=new Map(),fresh=[];let none=0,bad=0;
-    for(const it of items){if(!it.small){bad++;continue}if(it.t==null){none++;continue}
+    const toKey=new Map(),fresh=[];let none=0,bad=items.filter(i=>!i.small).length,dup=0;const have=new Set(Object.values(trip.photos).flat());
+    for(const it of items){if(!it.small)continue;if(it.t==null){none++;continue}it.fn='g'+Math.round(it.t).toString(36)+it.small.size.toString(36)+'.jpg';if(have.has(it.fn)){dup++;continue}
       let best=null,bs=1e18;
       for(const v of trip.visits){const s=Date.parse(v.s),e=Date.parse(v.e);if(!(it.t>=s-6e5&&it.t<=e+6e5))continue;const d=it.ll?meters(it.ll[0],it.ll[1],+v.lat,+v.lng):0;if(it.ll&&d>400)continue;const sc=d+(it.t<s||it.t>e?300:0)+(e-s)/6e4/1000;if(sc<bs){bs=sc;best=v}}
       if(best){const k=keyOf(best);if(!toKey.has(k))toKey.set(k,[]);toKey.get(k).push(it)}else if(it.ll)fresh.push(it);else none++}
@@ -746,13 +753,13 @@ function ownerPhotos(fs){
     const added=[];
     for(const gr of groups){const t0=gr[0].t,t1=Math.max(gr[gr.length-1].t,t0+6e4),om=gr[0].om;
       const v={lat:+(gr.reduce((s,i)=>s+i.ll[0],0)/gr.length).toFixed(5),lng:+(gr.reduce((s,i)=>s+i.ll[1],0)/gr.length).toFixed(5),s:isoAt(t0,om),e:isoAt(t1,om),pid:'g'+t0.toString(36),name:'',addr:'',type:'PHOTO'};
-      if(!trip.visits.some(x=>keyOf(x)===v.pid)){trip.visits.push(v);added.push(v);say('새 장소 이름 찾는 중…');await autoName(trip,v,P)}
+      if(!trip.visits.some(x=>keyOf(x)===v.pid)){trip.visits.push(v);added.push(v)}
       if(!toKey.has(v.pid))toKey.set(v.pid,[]);toKey.get(v.pid).push(...gr)}
-    const files=[];for(const [k,its] of toKey)for(const it of its){const name='g'+it.t.toString(36)+Math.random().toString(36).slice(2,6)+'.jpg';files.push({name,blob:it.small});(trip.photos[k]=trip.photos[k]||[]).push(name)}
-    if(!files.length){say(`올릴 수 있는 사진이 없어요.${none?` 시간 정보가 없거나 맞는 장소를 못 찾은 사진 ${none}장.`:''}${bad?` 읽지 못한 사진 ${bad}장.`:''}`);return null}
+    const files=[];for(const [k,its] of toKey)for(const it of its){files.push({name:it.fn,blob:it.small});(trip.photos[k]=trip.photos[k]||[]).push(it.fn)}
+    if(!files.length){if(dup){await qClear();say('이미 다 올라가 있어요.');return null}say(`올릴 수 있는 사진이 없어요.${none?` 시간 정보가 없거나 맞는 장소를 못 찾은 사진 ${none}장.`:''}${bad?` 읽지 못한 사진 ${bad}장.`:''}`);return null}
     const ex=files.length-added.reduce((s,v)=>s+toKey.get(v.pid).length,0);
     return {files,msg:`사진으로 여행 기록 추가 (사진 ${files.length}장)`,done:[ex?`이미 있던 장소에 ${ex}장`:'',added.length?`새 장소 ${added.length}곳 (${added.map(v=>(trip.notes[v.pid]||{}).name||'이름 없음').join(', ')})`:'',none?`시간 정보가 없거나 맞는 장소를 못 찾은 사진 ${none}장은 건너뜀`:'',bad?`읽지 못한 사진 ${bad}장은 건너뜀`:''].filter(Boolean).join(' · ')}};
-  ghCommit(work,()=>ownerPhotos(fs))}
+  ghCommit(work,()=>ownerPhotos(null,items),qClear)}
 function ownerTimeline(fs){
   let out=null;
   const work=async(trip,say)=>{
@@ -763,13 +770,12 @@ function ownerTimeline(fs){
     for(const v of out){if(!(dur(v)>0)||!inR(v))continue;const k=id(v),o=seen.get(k);const nv={lat:+(+v.lat).toFixed(5),lng:+(+v.lng).toFixed(5),s:v.s,e:v.e,pid:v.pid||'',name:v.name||'',addr:v.addr||'',type:v.type||''};
       if(!o){trip.visits.push(nv);seen.set(k,nv);added.push(nv)}else if(Date.parse(v.e)>Date.parse(o.e)){o.e=v.e;upd++}}
     if(!added.length&&!upd){say('새로 더할 기록이 없어요. (이미 다 올라가 있어요)');return null}
-    const P=await loadPlan(),minT=+trip.minT||10;let i=0;const named=[];
-    for(const v of added){if(dur(v)<minT||named.includes(keyOf(v)))continue;say(`장소 이름 찾는 중 ${++i}…`);await autoName(trip,v,P);named.push(keyOf(v))}
-    return {files:[],msg:`타임라인으로 여행 기록 추가 (방문 ${added.length}건)`,done:`새 방문 ${added.length}건${upd?`, ${upd}건 갱신`:''} · 이름 붙인 곳: ${named.map(k=>(trip.notes[k]||{}).name).filter(Boolean).join(', ')||'없음'}`}};
+    return {files:[],msg:`타임라인으로 여행 기록 추가 (방문 ${added.length}건)`,done:`새 방문 ${added.length}건${upd?`, ${upd}건 갱신`:''}`}};
   ghCommit(work,()=>ownerTimeline(fs))}
 if(!OWN&&ghRepo()&&!window.claude){const a=document.createElement('p');a.style.cssText='text-align:center;margin:8px 0 28px;font-size:12px';a.innerHTML='<button id="ownLogin" style="min-height:32px;border:0;background:none;color:var(--mute);font-size:12px;text-decoration:underline">기록 올리는 사람용</button>';document.body.appendChild(a);$('#ownLogin').onclick=()=>{$('#modal').classList.remove('lb');askToken(()=>{try{localStorage.setItem('tl.owner','1')}catch(e){}location.reload()},'여행 기록을 올리는 사람만 쓰는 메뉴예요. GitHub 토큰을 한 번 넣으면 이 폰에서 사진·타임라인 올리기와 한줄평 쓰기 버튼이 보여요.')}}
 if(OWN&&ghRepo()&&!window.claude){const w=document.createElement('div');w.id='ownBar';w.innerHTML='<input type="file" id="ownIn" accept="image/*" multiple hidden><input type="file" id="ownTl" accept=".json,application/json" multiple hidden><button class="pri" id="ownTlBtn">🗺 타임라인</button><button class="pri" id="ownBtn">📷 사진 올리기</button>';document.body.appendChild(w);
   $('#ownBtn').onclick=()=>$('#ownIn').click();$('#ownTlBtn').onclick=()=>$('#ownTl').click();
+  qGet().then(p=>{if(p&&p.length)setTimeout(()=>{if(!$('#modal').classList.contains('open'))ownerPhotos(null,p.map(x=>({small:x.blob,ll:x.ll,t:x.t,om:x.om})))},1500)});
   $('#ownIn').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)ownerPhotos(fs)});
   $('#ownTl').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)ownerTimeline(fs)})}
 $('#shareBtn').onclick=()=>{$('#modal').classList.remove('lb');shareNow()};
