@@ -54,11 +54,16 @@ def wiki(lat, lng):
 def osm_near(lat, lng):
     """Nearest named OpenStreetMap place within 40m (free Overpass API): name, kind, fee."""
     q = f'[out:json][timeout:20];(nwr(around:40,{lat},{lng})[name][~"^(amenity|tourism|historic|shop|leisure)$"~"."];);out tags center 15;'
-    try:
-        req = urllib.request.Request('https://overpass-api.de/api/interpreter', data=urllib.parse.urlencode({'data': q}).encode(), headers=UA)
-        els = json.loads(urllib.request.urlopen(req, timeout=30).read().decode('utf-8')).get('elements', [])
-    except Exception as e:
-        print('osm failed', e); return None
+    els = None
+    for ep in ('https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'):
+        try:
+            req = urllib.request.Request(ep, data=urllib.parse.urlencode({'data': q}).encode(), headers=UA)
+            els = json.loads(urllib.request.urlopen(req, timeout=40).read().decode('utf-8')).get('elements', []); break
+        except Exception as e:
+            print('osm failed', ep, e); time.sleep(3)
+    if els is None: return None
+    skip = {'hotel', 'guest_house', 'hostel', 'apartment', 'motel', 'information', 'artwork'}
+    els = [e for e in els if (e.get('tags') or {}).get('tourism') not in skip and (e.get('tags') or {}).get('amenity') not in ('bench', 'parking', 'atm', 'toilets', 'bicycle_rental', 'taxi')]
     best, bd = None, 1e9
     for e in els:
         c = e.get('center') or e
