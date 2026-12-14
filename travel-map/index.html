@@ -357,11 +357,11 @@ function renderDays(){
 }
 function renderStats(){
   const ds=days(), cs=new Set(places.map(p=>p.near&&p.near.c[1]).filter(Boolean)), ct=new Set(places.map(p=>p.near&&p.near.c[0]).filter(Boolean));
-  const tot=shown.reduce((s,v)=>s+v.m,0);
-  $('#stats').innerHTML=[[ds.length,'여행 일수'],[places.length,'머문 장소'],[ct.size,'도시'],[cs.size,'나라'],[fmtDur(tot).replace(/ .*/,''),'머문 시간 합계']]
+  const real=shown.filter(v=>v.type!=='STAY'),tot=real.reduce((s,v)=>s+v.m,0),pn=new Set(real.map(v=>v.k)).size;
+  $('#stats').innerHTML=[[ds.length,'여행 일수'],[pn,'다녀온 곳'],[ct.size,'도시'],[cs.size,'나라'],[fmtDur(tot).replace(/ .*/,''),'머문 시간 합계'],[legShown.length+'번','기차·버스·비행기']]
     .map(([a,b])=>`<div><b>${esc(a)}</b><span>${b}</span></div>`).join('');
   const r=ds.length?`${fmtDay(ds[0])} ~ ${fmtDay(ds[ds.length-1])}`:'해당 기간에 기록이 없어요';
-  $('#sum').textContent=`${r} · ${$('#minT').selectedOptions[0].text} 머문 곳 ${places.length}곳`;
+  $('#sum').textContent=`${r} · 지금까지 다녀온 곳 ${pn}곳`;
 }
 function renderList(){
   const ds=days().filter(d=>day==='all'||d===day);
