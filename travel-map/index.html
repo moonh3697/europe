@@ -592,8 +592,9 @@ async function loadShared(){
 }
 const ghRepo=()=>{const h=location.hostname.match(/^([A-Za-z0-9-]+)\.github\.io$/),seg=location.pathname.split('/').filter(Boolean);return h&&seg[0]?{o:h[1],r:seg[0],dir:seg.slice(1).filter(x=>!x.includes('.')).join('/')}:null};
 async function gh(tok,path,opt={}){
-  const r=await fetch('https://api.github.com'+path,{...opt,headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
-  if(!r.ok){const e=new Error('gh '+r.status);e.status=r.status;throw e}
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),60000);
+  const r=await fetch('https://api.github.com'+path,{...opt,signal:ac.signal,headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  clearTimeout(tm);if(!r.ok){const e=new Error('gh '+r.status);e.status=r.status;throw e}
   return r.json();
 }
 const b64=blob=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]);f.onerror=()=>no(f.error);f.readAsDataURL(blob)});
@@ -728,7 +729,7 @@ async function ghCommit(work,retry){
       enterShared(trip);for(const [fn,bl] of Object.entries(local))localUrl[fn]=URL.createObjectURL(bl);all(false);
       $('#mbox').innerHTML=`<h2>올렸어요</h2><p class="msg">${esc(res.done)}</p><p class="msg">부모님 화면에는 1~3분 뒤에 보여요.</p><div class="row"><button data-x class="pri">확인</button></div>`;return}
   }catch(e){if(e&&(e.status===401||e.status===403||e.status===404)){try{localStorage.removeItem('tl.gh')}catch(x){}askToken(retry,'토큰이 맞지 않거나 권한이 부족해요. europe 저장소에 Contents: Read and write 권한이 있는 토큰을 다시 넣어 주세요.');return}
-    say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');free()}
+    say('중간에 끊겼어요. 다른 앱에 다녀오면 휴대폰이 이 창을 멈출 수 있어요. 아직 저장되지 않았으니 다시 시도를 눌러 주세요.');free();const x=$('#ouX');if(x&&!$('#ouR')){x.insertAdjacentHTML('beforebegin','<button class="pri" id="ouR">다시 시도</button>');$('#ouR').onclick=()=>retry()}}
 }
 function ownerPhotos(fs){
   let items=null;
