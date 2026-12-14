@@ -686,15 +686,16 @@ const isoAt=(t,om)=>new Date(t+om*6e4).toISOString().slice(0,19)+'.000'+offStr(o
 const meters=(a,b,c,d)=>{const r=Math.PI/180;return Math.hypot((d-b)*r*Math.cos((a+c)/2*r),(c-a)*r)*6371e3};
 
 let PLAN=null;
-async function loadPlan(){if(PLAN)return PLAN;PLAN=[];try{const h=await (await fetch('/europe-planner/',{cache:'no-store'})).text();
+const fetchT=(u,o={},ms=8000)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);return fetch(u,{...o,signal:ac.signal}).finally(()=>clearTimeout(t))};
+async function loadPlan(){if(PLAN)return PLAN;PLAN=[];try{const h=await (await fetchT('/europe-planner/',{cache:'no-store'},12000)).text();
   const o=JSON.parse(/const ORIG=(.*?);\n/.exec(h)[1]),cm=/const COORDS=(.*?);\n/.exec(h),c=cm?JSON.parse(cm[1]):{};
   for(const d of o){const dt=new Date(Date.UTC(2026,11,12+d.n-1)).toISOString().slice(0,10);for(const r of d.s){const ll=Array.isArray(r[3])?r[3]:c[r[1]];if(ll&&isFinite(ll[0]))PLAN.push({d:dt,name:String(r[0]),q:String(r[1]||r[0]),ll})}}}catch(e){}return PLAN}
 function planHit(v,P){const d=v.s.slice(0,10),dd=new Date(Date.parse(d+'T12:00:00Z'));const ok=new Set([-1,0,1].map(i=>new Date(dd.getTime()+i*864e5).toISOString().slice(0,10)));
   let best=null,bd=250;for(const x of P){if(!ok.has(x.d))continue;const m=meters(+v.lat,+v.lng,+x.ll[0],+x.ll[1])+(x.d===d?0:100);if(m<bd){bd=m;best=x}}return best}
 const WIKI='https://ko.wikipedia.org/w/api.php?format=json&origin=*&';
-async function wikiNear(lat,lng){try{const r=await (await fetch(WIKI+`action=query&list=geosearch&gscoord=${lat}%7C${lng}&gsradius=150&gslimit=6`)).json();
+async function wikiNear(lat,lng){try{const r=await (await fetchT(WIKI+`action=query&list=geosearch&gscoord=${lat}%7C${lng}&gsradius=150&gslimit=6`)).json();
   const hit=(r.query&&r.query.geosearch||[]).find(x=>!/(역|정류장|선|구|동|거리)$/.test(x.title));if(!hit)return null;
-  const e=await (await fetch(WIKI+`action=query&prop=extracts&exintro=1&explaintext=1&exsentences=3&redirects=1&titles=${encodeURIComponent(hit.title)}`)).json();
+  const e=await (await fetchT(WIKI+`action=query&prop=extracts&exintro=1&explaintext=1&exsentences=3&redirects=1&titles=${encodeURIComponent(hit.title)}`)).json();
   const pg=Object.values(e.query&&e.query.pages||{})[0]||{};const tx=String(pg.extract||'').replace(/\s*\([^()]*\)/g,'').replace(/\s+/g,' ').trim();
   return {title:hit.title,desc:tx.slice(0,300)}}catch(e){return null}}
 async function autoName(trip,v,P){const k=keyOf(v),n=trip.notes[k]||{};if(n.name&&n.desc)return;
