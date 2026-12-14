@@ -143,6 +143,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 .pno{fill:#fff;font-weight:700}
 .lno{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;color:#fff;font-size:12px;font-weight:700;margin-right:6px;vertical-align:2px;padding:0 5px}.lno.lodge{padding:0;min-width:0}
 #ownBar{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:15;display:flex;gap:8px}#ownBar button{box-shadow:0 2px 10px #0005}
+.item.mv{background:transparent;border-style:dashed}
 #sheet .desc.empty{color:var(--mute);font-size:14px}
 #sheet table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 14px}
 #sheet td{padding:6px 0;border-bottom:1px solid var(--line)}
@@ -246,18 +247,20 @@ function near(lat,lng){
 const country=cc=>{try{return region?region.of(cc):cc}catch(e){return cc}};
 
 /* ---------- derived data ---------- */
-let places=[], shown=[];
+let places=[], shown=[], legs=[], legShown=[];
+const LEGI={flight:'✈️',train:'🚄',bus:'🚌',tour:'🚌',car:'🚗'};
 function derive(){
   const minT=+$('#minT').value, d1=$('#d1').value, d2=$('#d2').value;
   shown=visits.map(v=>({...v,k:keyOf(v),m:dur(v),L:local(v.s),E:local(v.e)}))
     .filter(v=>(v.m>=minT||v.type==='PHOTO')&&(isSample||((!d1||v.L.d>=d1)&&(!d2||v.L.d<=d2))))
     .sort((a,b)=>Date.parse(a.s)-Date.parse(b.s));
+  legShown=legs.map((m,i)=>({...m,i,L:local(m.s),E:local(m.e)})).filter(m=>(!d1||m.L.d>=d1)&&(!d2||m.L.d<=d2));
   const by=new Map();
   for(const v of shown){let p=by.get(v.k);if(!p){p={k:v.k,lat:v.lat,lng:v.lng,pid:v.pid,name:v.name,addr:v.addr,type:v.type,vs:[]};by.set(v.k,p)}p.vs.push(v)}
   places=[...by.values()];
   places.forEach((p,i)=>{p.n=i+1;p.near=cities.length?near(p.lat,p.lng):null;p.total=p.vs.reduce((s,v)=>s+v.m,0)});
 }
-const days=()=>[...new Set(shown.map(v=>v.L.d))];
+const days=()=>[...new Set([...shown.map(v=>v.L.d),...legShown.map(m=>m.L.d)])].sort();
 const dayColor=d=>COLORS[days().indexOf(d)%COLORS.length];
 function title(p){
   const n=noteOf(p.k);
@@ -316,6 +319,7 @@ function cityLabels(){
 let LM=null, LL={}, BASE={}, sat=false;
 function drawLeaflet(lines,ps){
   LL.route.clearLayers(); LL.pin.clearLayers();
+  for(const m of legShown.filter(m=>day==='all'||m.L.d===day))L.polyline(m.ll,{color:dayColor(m.L.d),weight:4,opacity:.75,dashArray:m.mode==='flight'?'2 9':null}).bindTooltip(`${LEGI[m.mode]||''} ${m.label} · ${m.L.t}–${m.E.t}`,{sticky:true}).addTo(LL.route);
   for(const l of lines) L.polyline(l.ll,{color:dayColor(l.d),weight:3,dashArray:'6 7',opacity:.9}).addTo(LL.route);
   const S=seqMap();
   for(const p of ps){
@@ -363,8 +367,8 @@ function renderList(){
   const ds=days().filter(d=>day==='all'||d===day);
   const pk=new Map(places.map(p=>[p.k,p])),SQ=seqMap();
   $('#list').innerHTML=ds.map(d=>`<div class="dayHead"><span class="dot" style="background:${dayColor(d)}"></span>${fmtDay(d)}</div>`+
-    shown.filter(v=>v.L.d===d).map(v=>{const p=pk.get(v.k),n=noteOf(v.k);
-      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.L.t}</span><span><h3>${(()=>{const no=(SQ.get(d)||new Map()).get(v.k);return no===0?'<span class="lno lodge" aria-label="숙소">🏨</span>':no?`<span class="lno" style="background:${dayColor(d)}">${no}</span>`:''})()}${esc(title(p))}</h3><p>${n.review||n.stars?`<span class="rv">${esc([stars(n.stars),n.review?'“'+n.review+'”':''].filter(Boolean).join(' '))}</span>`:esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
+    [...shown.filter(v=>v.L.d===d),...legShown.filter(m=>m.L.d===d).map(m=>({...m,leg:1}))].sort((a,b)=>Date.parse(a.s)-Date.parse(b.s)).map(v=>{if(v.leg)return `<button class="item mv" data-m="${v.i}"><span class="t">${v.L.t}</span><span><h3>${LEGI[v.mode]||''} ${esc(v.label)}</h3><p>${esc([`${v.L.t}–${v.E.t}${v.E.d!==v.L.d?' (다음날)':''}`,v.memo||''].filter(Boolean).join(' · '))}</p></span><span class="dur">${fmtDur((Date.parse(v.e)-Date.parse(v.s))/6e4)}</span><span></span></button>`;const p=pk.get(v.k),n=noteOf(v.k);
+      return `<button class="item" data-k="${esc(v.k)}"><span class="t">${v.type==='STAY'?'밤':v.L.t}</span><span><h3>${(()=>{const no=(SQ.get(d)||new Map()).get(v.k);return no===0?'<span class="lno lodge" aria-label="숙소">🏨</span>':no?`<span class="lno" style="background:${dayColor(d)}">${no}</span>`:''})()}${esc(title(p))}</h3><p>${n.review||n.stars?`<span class="rv">${esc([stars(n.stars),n.review?'“'+n.review+'”':''].filter(Boolean).join(' '))}</span>`:esc(n.desc||n.memo||where(p))}</p></span><span class="dur">${v.type==='STAY'?'1박':fmtDur(v.m)}</span>${(photos[v.k]||[]).length?`<img class="th" alt="" loading="lazy" src="${purl(photos[v.k][0])}">`:'<span></span>'}</button>`}).join('')).join('')
     ||(isSample?'<p class="sub">아직 불러온 기록이 없어요. 위의 ‘타임라인 파일 불러오기’를 눌러 주세요. 받는 법은 ‘파일 받는 법’에 있어요.</p>':'<p class="sub">조건에 맞는 장소가 없어요. 날짜나 최소 시간을 바꿔 보세요.</p>');
 }
 function open(k){
@@ -493,7 +497,7 @@ function all(refit){derive();if(!days().includes(day))day='all';renderDays();ren
 
 /* ---------- events ---------- */
 $('#days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=b.dataset.d;renderDays();renderList();drawMap();fit(day==='all'?places:places.filter(p=>p.vs.some(v=>v.L.d===day)))});
-$('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;open(b.dataset.k);const p=places.find(x=>x.k===b.dataset.k);fit([p,{lat:p.lat+0.004,lng:p.lng+0.004},{lat:p.lat-0.004,lng:p.lng-0.004}]);$('#mapBox').scrollIntoView({behavior:'smooth',block:'start'})});
+$('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;if(b.dataset.m!=null){const m=legs[+b.dataset.m];if(m){fit(m.ll.map(([lat,lng])=>({lat,lng})));$('#mapBox').scrollIntoView({behavior:'smooth',block:'start'})}return}open(b.dataset.k);const p=places.find(x=>x.k===b.dataset.k);fit([p,{lat:p.lat+0.004,lng:p.lng+0.004},{lat:p.lat-0.004,lng:p.lng-0.004}]);$('#mapBox').scrollIntoView({behavior:'smooth',block:'start'})});
 ['#d1','#d2','#minT'].forEach(s=>$(s).addEventListener('change',()=>{store.set('tl.range',[$('#d1').value,$('#d2').value]);store.set('tl.minT',$('#minT').value);all(true)}));
 $('#zin').onclick=()=>LM?LM.zoomIn():svg.transition().duration(250).call(zoom.scaleBy,2);
 $('#zout').onclick=()=>LM?LM.zoomOut():svg.transition().duration(250).call(zoom.scaleBy,.5);
@@ -585,6 +589,7 @@ function enterShared(t){
   RO=true; shared=t; isSample=false;
   visits=Array.isArray(t.visits)?t.visits.filter(v=>v&&typeof v.s==='string'&&typeof v.e==='string'&&isFinite(v.lat)&&isFinite(v.lng)):[];
   notes=t.notes&&typeof t.notes==='object'?t.notes:{};
+  legs=Array.isArray(t.legs)?t.legs.filter(m=>m&&typeof m.s==='string'&&typeof m.e==='string'&&Array.isArray(m.ll)&&m.ll.length>1):[];
   const ph={};for(const [k,ids] of Object.entries(t.photos||{}))if(Array.isArray(ids))ph[k]=ids.filter(f=>typeof f==='string'&&/^[A-Za-z0-9_-]+\.jpg$/.test(f));
   photos=ph; for(const ids of Object.values(ph))for(const f of ids)localUrl[f]=TRIP+'photos/'+f;
   P={ro:true};
@@ -780,6 +785,7 @@ function ownerTimeline(fs){
     for(const v of out){if(!(dur(v)>0)||!inR(v))continue;const k=id(v),o=seen.get(k);const nv={lat:+(+v.lat).toFixed(5),lng:+(+v.lng).toFixed(5),s:v.s,e:v.e,pid:v.pid||'',name:v.name||'',addr:v.addr||'',type:v.type||''};
       if(!o){trip.visits.push(nv);seen.set(k,nv);added.push(nv)}else if(Date.parse(v.e)>Date.parse(o.e)){o.e=v.e;upd++}}
     if(!added.length&&!upd){say('새로 더할 기록이 없어요. (이미 다 올라가 있어요)');return null}
+    {const real=added;trip.visits=trip.visits.filter(v=>{if(v.type!=='STAY')return true;const s=Date.parse(v.s),e=Date.parse(v.e);const hit=real.find(r=>Date.parse(r.s)<e+3*36e5&&Date.parse(r.e)>s-3*36e5&&meters(+r.lat,+r.lng,+v.lat,+v.lng)<300);if(!hit)return true;const kk=keyOf(hit),sn=trip.notes[keyOf(v)]||{};if(sn.name&&!(trip.notes[kk]||{}).name)trip.notes[kk]={...sn,...(trip.notes[kk]||{})};return false})}
     return {files:[],msg:`타임라인으로 여행 기록 추가 (방문 ${added.length}건)`,done:`새 방문 ${added.length}건${upd?`, ${upd}건 갱신`:''}`}};
   ghCommit(work,()=>ownerTimeline(fs))}
 if(!OWN&&ghRepo()&&!window.claude){const a=document.createElement('p');a.style.cssText='text-align:center;margin:8px 0 28px;font-size:12px';a.innerHTML='<button id="ownLogin" style="min-height:32px;border:0;background:none;color:var(--mute);font-size:12px;text-decoration:underline">기록 올리는 사람용</button>';document.body.appendChild(a);$('#ownLogin').onclick=()=>{$('#modal').classList.remove('lb');askToken(()=>{try{localStorage.setItem('tl.owner','1')}catch(e){}location.reload()},'여행 기록을 올리는 사람만 쓰는 메뉴예요. GitHub 토큰을 한 번 넣으면 이 폰에서 사진·타임라인 올리기와 한줄평 쓰기 버튼이 보여요.')}}
