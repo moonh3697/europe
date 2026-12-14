@@ -142,7 +142,7 @@ label.pri{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
 .mk{background:none;border:0}.nb{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;color:#fff;font:700 13px/1 "IBM Plex Sans KR",system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px #0006;box-sizing:border-box}.nb.on{border:3px solid #14232b;font-size:15px}
 .pno{fill:#fff;font-weight:700}
 .lno{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;color:#fff;font-size:12px;font-weight:700;margin-right:6px;vertical-align:2px;padding:0 5px}.lno.lodge{padding:0;min-width:0}
-#ownBar{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:15}#ownBar button{box-shadow:0 2px 10px #0005}
+#ownBar{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:15;display:flex;gap:8px}#ownBar button{box-shadow:0 2px 10px #0005}
 #sheet .desc.empty{color:var(--mute);font-size:14px}
 #sheet table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 14px}
 #sheet td{padding:6px 0;border-bottom:1px solid var(--line)}
@@ -371,7 +371,8 @@ function open(k){
   const p=places.find(x=>x.k===k); if(!p) return;
   sel=k; drawMap();
   const n=noteOf(k);
-  const g=`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`+(p.pid&&!p.pid.startsWith('sample')?`&query_place_id=${encodeURIComponent(p.pid)}`:'');
+  const isG=/^ChIJ/.test(p.pid||''),mq=n.q||(!isG&&n.name?n.name.replace(/\s*\([^)]*\)/g,'').replace(/^(아침|점심|저녁)( 식사)?\s*·\s*/,'').trim()+(p.near?' '+p.near.c[0]:''):'');
+  const g=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mq||(p.lat+','+p.lng))}`+(isG&&!n.q?`&query_place_id=${encodeURIComponent(p.pid)}`:'');
   const w=`https://ko.wikipedia.org/wiki/Special:Nearby#/coord/${p.lat},${p.lng}`;
   $('#sheetIn').innerHTML=`<h2>${esc(title(p))}</h2>
    <div class="meta">${esc([where(p),p.addr].filter(Boolean).join(' · '))}${p.vs.length>1?` · ${p.vs.length}번 방문`:''}</div>
@@ -653,7 +654,7 @@ async function shareNow(){
     else{say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');const x=$('#shX');if(x)x.disabled=false}
   }
 }
-/* ---------- owner: add photos straight to GitHub (EXIF time/GPS -> place) ---------- */
+/* ---------- owner: add photos / timeline straight to GitHub ---------- */
 const OWN=(()=>{try{if(location.hash==='#me')localStorage.setItem('tl.owner','1');if(location.hash==='#notme')localStorage.removeItem('tl.owner');return localStorage.getItem('tl.owner')==='1'}catch(e){return false}})();
 function exifOf(buf){const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
   while(o+4<v.byteLength){const m=v.getUint16(o);if((m&0xFF00)!==0xFF00||m===0xFFDA)break;const len=v.getUint16(o+2);
@@ -683,69 +684,88 @@ const meters=(a,b,c,d)=>{const r=Math.PI/180;return Math.hypot((d-b)*r*Math.cos(
 let PLAN=null;
 async function loadPlan(){if(PLAN)return PLAN;PLAN=[];try{const h=await (await fetch('/europe-planner/',{cache:'no-store'})).text();
   const o=JSON.parse(/const ORIG=(.*?);\n/.exec(h)[1]),cm=/const COORDS=(.*?);\n/.exec(h),c=cm?JSON.parse(cm[1]):{};
-  for(const d of o){const dt=new Date(Date.UTC(2026,11,12+d.n-1)).toISOString().slice(0,10);for(const r of d.s){const ll=Array.isArray(r[3])?r[3]:c[r[1]];if(ll&&isFinite(ll[0]))PLAN.push({d:dt,name:String(r[0]),ll})}}}catch(e){}return PLAN}
-function planName(v,P){const d=v.s.slice(0,10);let best=null,bd=250;for(const x of P){if(x.d!==d)continue;const m=meters(+v.lat,+v.lng,+x.ll[0],+x.ll[1]);if(m<bd){bd=m;best=x}}return best?best.name:''}
-async function ownerUpload(fs){
+  for(const d of o){const dt=new Date(Date.UTC(2026,11,12+d.n-1)).toISOString().slice(0,10);for(const r of d.s){const ll=Array.isArray(r[3])?r[3]:c[r[1]];if(ll&&isFinite(ll[0]))PLAN.push({d:dt,name:String(r[0]),q:String(r[1]||r[0]),ll})}}}catch(e){}return PLAN}
+function planHit(v,P){const d=v.s.slice(0,10),dd=new Date(Date.parse(d+'T12:00:00Z'));const ok=new Set([-1,0,1].map(i=>new Date(dd.getTime()+i*864e5).toISOString().slice(0,10)));
+  let best=null,bd=250;for(const x of P){if(!ok.has(x.d))continue;const m=meters(+v.lat,+v.lng,+x.ll[0],+x.ll[1])+(x.d===d?0:100);if(m<bd){bd=m;best=x}}return best}
+const WIKI='https://ko.wikipedia.org/w/api.php?format=json&origin=*&';
+async function wikiNear(lat,lng){try{const r=await (await fetch(WIKI+`action=query&list=geosearch&gscoord=${lat}%7C${lng}&gsradius=150&gslimit=6`)).json();
+  const hit=(r.query&&r.query.geosearch||[]).find(x=>!/(역|정류장|선|구|동|거리)$/.test(x.title));if(!hit)return null;
+  const e=await (await fetch(WIKI+`action=query&prop=extracts&exintro=1&explaintext=1&exsentences=3&redirects=1&titles=${encodeURIComponent(hit.title)}`)).json();
+  const pg=Object.values(e.query&&e.query.pages||{})[0]||{};const tx=String(pg.extract||'').replace(/\s*\([^()]*\)/g,'').replace(/\s+/g,' ').trim();
+  return {title:hit.title,desc:tx.slice(0,300)}}catch(e){return null}}
+async function autoName(trip,v,P){const k=keyOf(v),n=trip.notes[k]||{};if(n.name&&n.desc)return;
+  const ph=planHit(v,P),w=await wikiNear(+v.lat,+v.lng),o={...n};
+  if(!o.name){if(ph)o.name=ph.name+(/숙소|호텔|hostel|hotel/i.test(ph.name)&&!/숙소/.test(ph.name)?' (숙소)':'');else if(w)o.name=w.title}
+  if(!o.desc&&w&&(!ph||!/숙소|호텔|hostel|hotel|역$|공항/i.test(ph.name)))o.desc=w.desc;
+  if(!o.q)o.q=ph?ph.q:(w?w.title:'');
+  for(const f of Object.keys(o))if(o[f]===''||o[f]==null)delete o[f];
+  if(Object.keys(o).length)trip.notes[k]=o}
+function askToken(retry,msg){tokenForm(msg);const b=$('#tokOk');if(b)b.onclick=()=>{const t=$('#tokIn').value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(t)){$('#tokM').textContent='토큰 형식이 아니에요';return}store.set('tl.gh',t);retry()}}
+async function ghCommit(work,retry){
   const g=ghRepo(),tok=store.get('tl.gh','');$('#modal').classList.remove('lb');
-  if(!g)return;
-  if(!tok){tokenForm();const b=$('#tokOk');if(b)b.onclick=()=>{const t=$('#tokIn').value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(t)){$('#tokM').textContent='토큰 형식이 아니에요';return}store.set('tl.gh',t);ownerUpload(fs)};return}
-  modal(`<h2>사진 올리는 중</h2><p class="msg" id="ouM">사진에 담긴 시간과 위치를 읽고 있어요…</p><div class="row"><button data-x id="ouX" disabled>닫기</button></div>`);
+  if(!g)return;if(!tok){askToken(retry);return}
+  modal(`<h2>올리는 중</h2><p class="msg" id="ouM">준비 중…</p><div class="row"><button data-x id="ouX" disabled>닫기</button></div>`);
   const say=t=>{const m=$('#ouM');if(m)m.textContent=t},free=()=>{const x=$('#ouX');if(x)x.disabled=false};
-  try{
-    const dir=(g.dir?g.dir+'/':'')+TRIP.replace(/\/$/,'');
-    const items=[];for(const f of fs){let x=null;try{x=exifOf(await f.arrayBuffer())}catch(e){}const st=shotTime(x);items.push({f,ll:x&&x.ll,t:st&&st.t,om:st&&st.om})}
-    say('사진을 줄이는 중…');for(const it of items){try{it.small=await shrink(it.f,1600,0.8)}catch(e){it.small=null}}
-    const P=await loadPlan();
+  try{const dir=(g.dir?g.dir+'/':'')+TRIP.replace(/\/$/,'');
     for(let attempt=0;attempt<2;attempt++){
       say('저장소 확인 중…');
       const ref=await gh(tok,`/repos/${g.o}/${g.r}/git/ref/heads/main`),head=ref.object.sha,cm=await gh(tok,`/repos/${g.o}/${g.r}/git/commits/${head}`);
       const cur=await gh(tok,`/repos/${g.o}/${g.r}/contents/${dir}/trip.json?ref=${head}`);
       const trip=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(cur.content).replace(/\s/g,'')),c=>c.charCodeAt(0))));
       trip.visits=Array.isArray(trip.visits)?trip.visits:[];trip.notes=trip.notes||{};trip.photos=trip.photos||{};
-      const toKey=new Map(),fresh=[];let none=0,bad=0;
-      for(const it of items){
-        if(!it.small){bad++;continue}
-        if(it.t==null){none++;continue}
-        let best=null,bs=1e18;
-        for(const v of trip.visits){const s=Date.parse(v.s),e=Date.parse(v.e);if(!(it.t>=s-6e5&&it.t<=e+6e5))continue;
-          const d=it.ll?meters(it.ll[0],it.ll[1],+v.lat,+v.lng):0;if(it.ll&&d>400)continue;
-          const sc=d+(it.t<s||it.t>e?300:0)+(e-s)/6e4/1000;if(sc<bs){bs=sc;best=v}}
-        if(best){const k=keyOf(best);if(!toKey.has(k))toKey.set(k,[]);toKey.get(k).push(it)}
-        else if(it.ll)fresh.push(it);else none++;
-      }
-      fresh.sort((a,b)=>a.t-b.t);const groups=[];
-      for(const it of fresh){const gr=groups.find(gr=>meters(gr[0].ll[0],gr[0].ll[1],it.ll[0],it.ll[1])<250&&it.t-gr[gr.length-1].t<36e5);if(gr)gr.push(it);else groups.push([it])}
-      const added=[];
-      for(const gr of groups){const t0=gr[0].t,t1=Math.max(gr[gr.length-1].t,t0+6e4),om=gr[0].om;
-        const v={lat:+(gr.reduce((s,i)=>s+i.ll[0],0)/gr.length).toFixed(5),lng:+(gr.reduce((s,i)=>s+i.ll[1],0)/gr.length).toFixed(5),s:isoAt(t0,om),e:isoAt(t1,om),pid:'g'+t0.toString(36),name:'',addr:'',type:'PHOTO'};
-        if(!trip.visits.some(x=>keyOf(x)===v.pid)){trip.visits.push(v);added.push(v);const nm=planName(v,P);if(nm&&!(trip.notes[v.pid]||{}).name)trip.notes[v.pid]={...(trip.notes[v.pid]||{}),name:nm}}
-        if(!toKey.has(v.pid))toKey.set(v.pid,[]);toKey.get(v.pid).push(...gr)}
-      const total=[...toKey.values()].reduce((s,a)=>s+a.length,0);
-      if(!total){say(`올릴 수 있는 사진이 없어요. ${none?`시간 정보가 없거나 맞는 장소를 못 찾은 사진 ${none}장`:''}${bad?` 읽지 못한 사진 ${bad}장`:''}`);free();return}
+      const res=await work(trip,say);if(!res){free();return}
       const tree=[],local={};let i=0;
-      for(const [k,its] of toKey)for(const it of its){say(`사진 올리는 중 ${++i}/${total}…`);
-        const fn='g'+it.t.toString(36)+Math.random().toString(36).slice(2,6)+'.jpg';
-        const r=await gh(tok,`/repos/${g.o}/${g.r}/git/blobs`,{method:'POST',body:JSON.stringify({content:await b64(it.small),encoding:'base64'})});
-        tree.push({path:`${dir}/photos/${fn}`,mode:'100644',type:'blob',sha:r.sha});(trip.photos[k]=trip.photos[k]||[]).push(fn);local[fn]=it.small}
-      trip.updated=new Date().toISOString();
-      say('여행 기록 저장 중…');
+      for(const f of res.files||[]){say(`사진 올리는 중 ${++i}/${res.files.length}…`);const r=await gh(tok,`/repos/${g.o}/${g.r}/git/blobs`,{method:'POST',body:JSON.stringify({content:await b64(f.blob),encoding:'base64'})});tree.push({path:`${dir}/photos/${f.name}`,mode:'100644',type:'blob',sha:r.sha});local[f.name]=f.blob}
+      trip.updated=new Date().toISOString();say('여행 기록 저장 중…');
       const tb=await gh(tok,`/repos/${g.o}/${g.r}/git/blobs`,{method:'POST',body:JSON.stringify({content:JSON.stringify(trip),encoding:'utf-8'})});
       tree.push({path:`${dir}/trip.json`,mode:'100644',type:'blob',sha:tb.sha});
       const nt=await gh(tok,`/repos/${g.o}/${g.r}/git/trees`,{method:'POST',body:JSON.stringify({base_tree:cm.tree.sha,tree})});
-      const nc=await gh(tok,`/repos/${g.o}/${g.r}/git/commits`,{method:'POST',body:JSON.stringify({message:`사진으로 여행 기록 추가 (사진 ${total}장)`,tree:nt.sha,parents:[head]})});
+      const nc=await gh(tok,`/repos/${g.o}/${g.r}/git/commits`,{method:'POST',body:JSON.stringify({message:res.msg,tree:nt.sha,parents:[head]})});
       try{await gh(tok,`/repos/${g.o}/${g.r}/git/refs/heads/main`,{method:'PATCH',body:JSON.stringify({sha:nc.sha})})}catch(e){if((e.status===409||e.status===422)&&attempt===0)continue;throw e}
       enterShared(trip);for(const [fn,bl] of Object.entries(local))localUrl[fn]=URL.createObjectURL(bl);all(false);
-      const ex=total-added.reduce((s,v)=>s+toKey.get(v.pid).length,0);
-      $('#mbox').innerHTML=`<h2>사진을 올렸어요</h2><p class="msg">${[ex?`이미 있던 장소에 ${ex}장`:'',added.length?`사진으로 새 장소 ${added.length}곳을 찾았어요`:'',none?`시간 정보가 없거나 맞는 장소를 못 찾은 사진 ${none}장은 건너뛰었어요`:'',bad?`읽지 못한 사진 ${bad}장은 건너뛰었어요`:''].filter(Boolean).join('. ')}.</p><p class="msg">부모님 화면에는 1~3분 뒤에 보여요. 이름이 없는 새 장소는 밤 12시 동기화 때 이름과 설명을 붙여 드려요.</p><div class="row"><button data-x class="pri">확인</button></div>`;
-      return;
-    }
-  }catch(e){
-    if(e&&(e.status===401||e.status===403||e.status===404)){try{localStorage.removeItem('tl.gh')}catch(x){}tokenForm('토큰이 맞지 않거나 권한이 부족해요. europe 저장소에 Contents: Read and write 권한이 있는 토큰을 다시 넣어 주세요.');const b=$('#tokOk');if(b)b.onclick=()=>{const t=$('#tokIn').value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(t)){$('#tokM').textContent='토큰 형식이 아니에요';return}store.set('tl.gh',t);ownerUpload(fs)};return}
-    say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');free();
-  }
+      $('#mbox').innerHTML=`<h2>올렸어요</h2><p class="msg">${esc(res.done)}</p><p class="msg">부모님 화면에는 1~3분 뒤에 보여요.</p><div class="row"><button data-x class="pri">확인</button></div>`;return}
+  }catch(e){if(e&&(e.status===401||e.status===403||e.status===404)){try{localStorage.removeItem('tl.gh')}catch(x){}askToken(retry,'토큰이 맞지 않거나 권한이 부족해요. europe 저장소에 Contents: Read and write 권한이 있는 토큰을 다시 넣어 주세요.');return}
+    say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');free()}
 }
-if(OWN&&ghRepo()&&!window.claude){const w=document.createElement('div');w.id='ownBar';w.innerHTML='<input type="file" id="ownIn" accept="image/*" multiple hidden><button class="pri" id="ownBtn">📷 사진 올리기</button>';document.body.appendChild(w);
-  $('#ownBtn').onclick=()=>$('#ownIn').click();$('#ownIn').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)ownerUpload(fs)})}
+function ownerPhotos(fs){
+  let items=null;
+  const work=async(trip,say)=>{
+    if(!items){say('사진에 담긴 시간과 위치를 읽고 있어요…');items=[];for(const f of fs){let x=null;try{x=exifOf(await f.arrayBuffer())}catch(e){}const st=shotTime(x);const it={f,ll:x&&x.ll,t:st&&st.t,om:st&&st.om};try{it.small=await shrink(f,1600,0.8)}catch(e){it.small=null}items.push(it)}}
+    const P=await loadPlan(),toKey=new Map(),fresh=[];let none=0,bad=0;
+    for(const it of items){if(!it.small){bad++;continue}if(it.t==null){none++;continue}
+      let best=null,bs=1e18;
+      for(const v of trip.visits){const s=Date.parse(v.s),e=Date.parse(v.e);if(!(it.t>=s-6e5&&it.t<=e+6e5))continue;const d=it.ll?meters(it.ll[0],it.ll[1],+v.lat,+v.lng):0;if(it.ll&&d>400)continue;const sc=d+(it.t<s||it.t>e?300:0)+(e-s)/6e4/1000;if(sc<bs){bs=sc;best=v}}
+      if(best){const k=keyOf(best);if(!toKey.has(k))toKey.set(k,[]);toKey.get(k).push(it)}else if(it.ll)fresh.push(it);else none++}
+    fresh.sort((a,b)=>a.t-b.t);const groups=[];
+    for(const it of fresh){const gr=groups.find(gr=>meters(gr[0].ll[0],gr[0].ll[1],it.ll[0],it.ll[1])<250&&it.t-gr[gr.length-1].t<36e5);if(gr)gr.push(it);else groups.push([it])}
+    const added=[];
+    for(const gr of groups){const t0=gr[0].t,t1=Math.max(gr[gr.length-1].t,t0+6e4),om=gr[0].om;
+      const v={lat:+(gr.reduce((s,i)=>s+i.ll[0],0)/gr.length).toFixed(5),lng:+(gr.reduce((s,i)=>s+i.ll[1],0)/gr.length).toFixed(5),s:isoAt(t0,om),e:isoAt(t1,om),pid:'g'+t0.toString(36),name:'',addr:'',type:'PHOTO'};
+      if(!trip.visits.some(x=>keyOf(x)===v.pid)){trip.visits.push(v);added.push(v);say('새 장소 이름 찾는 중…');await autoName(trip,v,P)}
+      if(!toKey.has(v.pid))toKey.set(v.pid,[]);toKey.get(v.pid).push(...gr)}
+    const files=[];for(const [k,its] of toKey)for(const it of its){const name='g'+it.t.toString(36)+Math.random().toString(36).slice(2,6)+'.jpg';files.push({name,blob:it.small});(trip.photos[k]=trip.photos[k]||[]).push(name)}
+    if(!files.length){say(`올릴 수 있는 사진이 없어요.${none?` 시간 정보가 없거나 맞는 장소를 못 찾은 사진 ${none}장.`:''}${bad?` 읽지 못한 사진 ${bad}장.`:''}`);return null}
+    const ex=files.length-added.reduce((s,v)=>s+toKey.get(v.pid).length,0);
+    return {files,msg:`사진으로 여행 기록 추가 (사진 ${files.length}장)`,done:[ex?`이미 있던 장소에 ${ex}장`:'',added.length?`새 장소 ${added.length}곳 (${added.map(v=>(trip.notes[v.pid]||{}).name||'이름 없음').join(', ')})`:'',none?`시간 정보가 없거나 맞는 장소를 못 찾은 사진 ${none}장은 건너뜀`:'',bad?`읽지 못한 사진 ${bad}장은 건너뜀`:''].filter(Boolean).join(' · ')}};
+  ghCommit(work,()=>ownerPhotos(fs))}
+function ownerTimeline(fs){
+  let out=null;
+  const work=async(trip,say)=>{
+    if(!out){say('타임라인 파일을 읽는 중…');out=[];for(const f of fs){try{out=out.concat(parse(JSON.parse(await f.text())))}catch(e){}}}
+    if(!out.length){say('장소를 찾지 못했어요. 구글맵에서 내보낸 타임라인 파일(Timeline.json)인지 확인해 주세요.');return null}
+    const [d1,d2]=Array.isArray(trip.range)?trip.range:['',''];const inR=v=>{const d=local(v.s).d;return(!d1||d>=d1)&&(!d2||d<=d2)};
+    const id=v=>keyOf(v)+'|'+new Date(v.s).toISOString().slice(0,16);const seen=new Map(trip.visits.map(v=>[id(v),v]));const added=[];let upd=0;
+    for(const v of out){if(!(dur(v)>0)||!inR(v))continue;const k=id(v),o=seen.get(k);const nv={lat:+(+v.lat).toFixed(5),lng:+(+v.lng).toFixed(5),s:v.s,e:v.e,pid:v.pid||'',name:v.name||'',addr:v.addr||'',type:v.type||''};
+      if(!o){trip.visits.push(nv);seen.set(k,nv);added.push(nv)}else if(Date.parse(v.e)>Date.parse(o.e)){o.e=v.e;upd++}}
+    if(!added.length&&!upd){say('새로 더할 기록이 없어요. (이미 다 올라가 있어요)');return null}
+    const P=await loadPlan(),minT=+trip.minT||10;let i=0;const named=[];
+    for(const v of added){if(dur(v)<minT||named.includes(keyOf(v)))continue;say(`장소 이름 찾는 중 ${++i}…`);await autoName(trip,v,P);named.push(keyOf(v))}
+    return {files:[],msg:`타임라인으로 여행 기록 추가 (방문 ${added.length}건)`,done:`새 방문 ${added.length}건${upd?`, ${upd}건 갱신`:''} · 이름 붙인 곳: ${named.map(k=>(trip.notes[k]||{}).name).filter(Boolean).join(', ')||'없음'}`}};
+  ghCommit(work,()=>ownerTimeline(fs))}
+if(OWN&&ghRepo()&&!window.claude){const w=document.createElement('div');w.id='ownBar';w.innerHTML='<input type="file" id="ownIn" accept="image/*" multiple hidden><input type="file" id="ownTl" accept=".json,application/json" multiple hidden><button class="pri" id="ownTlBtn">🗺 타임라인</button><button class="pri" id="ownBtn">📷 사진 올리기</button>';document.body.appendChild(w);
+  $('#ownBtn').onclick=()=>$('#ownIn').click();$('#ownTlBtn').onclick=()=>$('#ownTl').click();
+  $('#ownIn').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)ownerPhotos(fs)});
+  $('#ownTl').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)ownerTimeline(fs)})}
 $('#shareBtn').onclick=()=>{$('#modal').classList.remove('lb');shareNow()};
 if(!window.claude&&ghRepo())$('#shareBtn').style.display='';
 loadShared();
