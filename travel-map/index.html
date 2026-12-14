@@ -377,6 +377,7 @@ function open(k){
   $('#sheetIn').innerHTML=`<h2>${esc(title(p))}</h2>
    <div class="meta">${esc([where(p),p.addr].filter(Boolean).join(' · '))}${p.vs.length>1?` · ${p.vs.length}번 방문`:''}</div>
    ${n.review||n.stars?`<p class="rev">${n.stars?`<span class="st" aria-label="별점 ${+n.stars}점">${stars(n.stars)}</span> `:''}${n.review?esc('“'+n.review+'”'):''}</p>`:''}
+   ${RO&&typeof OWN!=='undefined'&&OWN?ownRevHtml(n):''}
    <p class="desc ${n.desc?'':'empty'}">${n.desc?esc(n.desc):(RO?'아직 설명이 없어요.':'아직 설명이 없어요. 아래 ‘Claude에게 장소 설명 받기’로 한꺼번에 받거나, 지도 링크에서 확인해 보세요.')}</p>
    <table>${p.vs.map(v=>`<tr><td>${fmtDay(v.L.d)} ${v.L.t}–${v.E.t}</td><td>${fmtDur(v.m)}</td></tr>`).join('')}</table>
    <div class="links"><a href="${g}" target="_blank" rel="noopener">구글맵에서 보기</a><a href="${w}" target="_blank" rel="noopener">주변 위키백과</a></div>
@@ -387,6 +388,7 @@ function open(k){
    <div class="lab">설명</div><textarea id="nDesc" placeholder="장소 설명">${esc(n.desc||'')}</textarea>`}`;
   const save=()=>{notes[k]={...noteOf(k),name:$('#nName').value.trim(),memo:$('#nMemo').value,desc:$('#nDesc').value,review:$('#nRev').value.trim(),stars:+$('#nStars').value};store.set('tl.notes',notes);renderList();drawMap();$('#sheetIn h2').textContent=title(p)};
   if(!RO){['#nName','#nMemo','#nDesc','#nRev'].forEach(s=>$(s).addEventListener('input',save));$('#nStars').addEventListener('change',save)}
+  if(RO&&$('#oSave'))$('#oSave').onclick=()=>{const rv=$('#oRev').value.trim().slice(0,80),st=+$('#oStars').value;const go=()=>ghCommit(async trip=>{const m={...(trip.notes[k]||{})};if(rv)m.review=rv;else delete m.review;if(st)m.stars=st;else delete m.stars;trip.notes[k]=m;return{files:[],msg:'여행 기록: 한줄평 '+(rv||st?'저장':'삭제'),done:rv||st?'한줄평을 저장했어요 '+[stars(st),rv?'“'+rv+'”':''].filter(Boolean).join(' '):'한줄평을 지웠어요'}},go);go()};
   renderPhotos();
   $('#sheet').classList.add('open');
 }
@@ -654,6 +656,7 @@ async function shareNow(){
     else{say('올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');const x=$('#shX');if(x)x.disabled=false}
   }
 }
+function ownRevHtml(n){return `<div class="lab">내 한줄평 (부모님도 봐요)</div><div style="display:flex;gap:8px"><select id="oStars" aria-label="별점" style="min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 8px;font-size:16px;background:var(--card)">${[0,5,4,3,2,1].map(s=>`<option value="${s}" ${(+n.stars||0)===s?'selected':''}>${s?stars(s):'별점 없음'}</option>`).join('')}</select><input id="oRev" maxlength="80" value="${esc(n.review||'')}" placeholder="예: 마리토초 인생 빵!" style="flex:1;min-width:0;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)"></div><div class="links"><button class="pri" id="oSave">한줄평 저장</button></div>`}
 /* ---------- owner: add photos / timeline straight to GitHub ---------- */
 const OWN=(()=>{try{if(location.hash==='#me')localStorage.setItem('tl.owner','1');if(location.hash==='#notme')localStorage.removeItem('tl.owner');return localStorage.getItem('tl.owner')==='1'}catch(e){return false}})();
 function exifOf(buf){const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
