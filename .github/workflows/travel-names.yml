@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ['travel-map/trip/trip.json']
   workflow_dispatch:
+    inputs:
+      probe:
+        description: '시험용 좌표 (위도,경도;위도,경도)'
+        required: false
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -16,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 일정표·위키백과로 빈 이름·설명 채우기
+        env:
+          OSM_PROBE: ${{ github.event.inputs.probe }}
         run: python3 travel-map/tools/fill_names.py
       - name: 바뀐 내용 저장
         run: |

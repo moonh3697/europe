@@ -80,6 +80,11 @@ def price_from_osm(tg):
     return None, 0
 
 def main():
+    pr = os.environ.get('OSM_PROBE', '')
+    if pr:
+        for c in pr.split(';'):
+            la, ln = map(float, c.split(',')); tg = osm_near(la, ln); print('probe', c, (tg or {}).get('name'), price_from_osm(tg)); time.sleep(1)
+        return
     trip = json.load(open(TRIP, encoding='utf-8'))
     notes = trip.setdefault('notes', {})
     d1, d2 = (trip.get('range') or ['', ''])[:2]; minT = float(trip.get('minT') or 10)
