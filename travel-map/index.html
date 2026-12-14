@@ -658,7 +658,7 @@ async function shareNow(){
 }
 function ownRevHtml(n){return `<div class="lab">내 한줄평 (부모님도 봐요)</div><div style="display:flex;gap:8px"><select id="oStars" aria-label="별점" style="min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 8px;font-size:16px;background:var(--card)">${[0,5,4,3,2,1].map(s=>`<option value="${s}" ${(+n.stars||0)===s?'selected':''}>${s?stars(s):'별점 없음'}</option>`).join('')}</select><input id="oRev" maxlength="80" value="${esc(n.review||'')}" placeholder="예: 마리토초 인생 빵!" style="flex:1;min-width:0;min-height:44px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;font-size:16px;background:var(--card)"></div><div class="links"><button class="pri" id="oSave">한줄평 저장</button></div>`}
 /* ---------- owner: add photos / timeline straight to GitHub ---------- */
-const OWN=(()=>{try{if(location.hash==='#me')localStorage.setItem('tl.owner','1');if(location.hash==='#notme')localStorage.removeItem('tl.owner');return localStorage.getItem('tl.owner')==='1'}catch(e){return false}})();
+const OWN=(()=>{try{if(location.hash==='#me')localStorage.setItem('tl.owner','1');if(location.hash==='#notme'){localStorage.removeItem('tl.owner');localStorage.removeItem('tl.gh')}return localStorage.getItem('tl.owner')==='1'||!!localStorage.getItem('tl.gh')}catch(e){return false}})();
 function exifOf(buf){const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
   while(o+4<v.byteLength){const m=v.getUint16(o);if((m&0xFF00)!==0xFF00||m===0xFFDA)break;const len=v.getUint16(o+2);
     if(m===0xFFE1&&o+10<v.byteLength&&v.getUint32(o+4)===0x45786966)return tiffOf(v,o+10);o+=2+len}
@@ -765,6 +765,7 @@ function ownerTimeline(fs){
     for(const v of added){if(dur(v)<minT||named.includes(keyOf(v)))continue;say(`장소 이름 찾는 중 ${++i}…`);await autoName(trip,v,P);named.push(keyOf(v))}
     return {files:[],msg:`타임라인으로 여행 기록 추가 (방문 ${added.length}건)`,done:`새 방문 ${added.length}건${upd?`, ${upd}건 갱신`:''} · 이름 붙인 곳: ${named.map(k=>(trip.notes[k]||{}).name).filter(Boolean).join(', ')||'없음'}`}};
   ghCommit(work,()=>ownerTimeline(fs))}
+if(!OWN&&ghRepo()&&!window.claude){const a=document.createElement('p');a.style.cssText='text-align:center;margin:8px 0 28px;font-size:12px';a.innerHTML='<button id="ownLogin" style="min-height:32px;border:0;background:none;color:var(--mute);font-size:12px;text-decoration:underline">기록 올리는 사람용</button>';document.body.appendChild(a);$('#ownLogin').onclick=()=>{$('#modal').classList.remove('lb');askToken(()=>{try{localStorage.setItem('tl.owner','1')}catch(e){}location.reload()},'여행 기록을 올리는 사람만 쓰는 메뉴예요. GitHub 토큰을 한 번 넣으면 이 폰에서 사진·타임라인 올리기와 한줄평 쓰기 버튼이 보여요.')}}
 if(OWN&&ghRepo()&&!window.claude){const w=document.createElement('div');w.id='ownBar';w.innerHTML='<input type="file" id="ownIn" accept="image/*" multiple hidden><input type="file" id="ownTl" accept=".json,application/json" multiple hidden><button class="pri" id="ownTlBtn">🗺 타임라인</button><button class="pri" id="ownBtn">📷 사진 올리기</button>';document.body.appendChild(w);
   $('#ownBtn').onclick=()=>$('#ownIn').click();$('#ownTlBtn').onclick=()=>$('#ownTl').click();
   $('#ownIn').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)ownerPhotos(fs)});
