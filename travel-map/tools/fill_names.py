@@ -123,8 +123,8 @@ def main():
             if q: add['q'] = q
         if not lodge and not n.get('price') and not n.get('lvl'):
             pr, lv = price_from_osm(osm_near(lat, lng)); time.sleep(1)
-            if pr and not (lv and pr == '가격 정보 (추정)'): add['price'] = pr
-            if lv: add['lvl'] = lv
+            if lv: add['lvl'] = lv; add['price'] = '추정 (가게 종류 기준)'
+            elif pr: add['price'] = pr
         if add: n.update(add); notes[k] = n; changed.append((k, add.get('name') or n.get('name')))
     if changed:
         json.dump(trip, open(TRIP, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
