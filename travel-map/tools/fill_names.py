@@ -50,6 +50,35 @@ def wiki(lat, lng):
     except Exception as e:
         print('wiki failed', e); return None
 
+
+def osm_near(lat, lng):
+    """Nearest named OpenStreetMap place within 40m (free Overpass API): name, kind, fee."""
+    q = f'[out:json][timeout:20];(nwr(around:40,{lat},{lng})[name][~"^(amenity|tourism|historic|shop|leisure)$"~"."];);out tags center 15;'
+    try:
+        req = urllib.request.Request('https://overpass-api.de/api/interpreter', data=urllib.parse.urlencode({'data': q}).encode(), headers=UA)
+        els = json.loads(urllib.request.urlopen(req, timeout=30).read().decode('utf-8')).get('elements', [])
+    except Exception as e:
+        print('osm failed', e); return None
+    best, bd = None, 1e9
+    for e in els:
+        c = e.get('center') or e
+        if 'lat' not in c: continue
+        d = meters(lat, lng, c['lat'], c['lon'])
+        if d < bd: bd, best = d, e
+    return best and best.get('tags')
+
+FOOD = {'cafe': 1, 'ice_cream': 1, 'fast_food': 1, 'bakery': 1, 'pastry': 1, 'confectionery': 1, 'pub': 2, 'bar': 2, 'restaurant': 2}
+def price_from_osm(tg):
+    if not tg: return None, 0
+    kind = tg.get('amenity') or tg.get('shop') or tg.get('tourism') or tg.get('historic') or ''
+    if kind in FOOD: return '가격 정보 (추정)', FOOD[kind]
+    fee, charge = (tg.get('fee') or '').lower(), tg.get('charge') or ''
+    if charge: return '입장료 ' + charge, 0
+    if fee == 'no' or kind == 'place_of_worship' or tg.get('amenity') == 'place_of_worship': return '무료 입장', 0
+    if fee == 'yes': return '입장료 있음', 0
+    if kind in ('fountain', 'viewpoint', 'square', 'monument', 'memorial') or tg.get('place') == 'square': return '무료', 0
+    return None, 0
+
 def main():
     trip = json.load(open(TRIP, encoding='utf-8'))
     notes = trip.setdefault('notes', {})
@@ -62,7 +91,7 @@ def main():
         if k in seen or (d1 and day < d1) or (d2 and day > d2): continue
         if dur < minT and v.get('type') != 'PHOTO': continue
         n = notes.get(k) or {}
-        if n.get('name') and n.get('desc') and n.get('q'): continue
+        if n.get('name') and n.get('desc') and n.get('q') and (n.get('price') or n.get('lvl') or v.get('type') == 'STAY'): continue
         seen.add(k); targets.append((k, v))
     if not targets: print('nothing to do'); return
     plan = load_plan(); changed = []
@@ -82,6 +111,10 @@ def main():
         if not n.get('q'):
             q = ph['q'] if ph else (w['title'] if w else '')
             if q: add['q'] = q
+        if not lodge and not n.get('price') and not n.get('lvl'):
+            pr, lv = price_from_osm(osm_near(lat, lng)); time.sleep(1)
+            if pr and not (lv and pr == '가격 정보 (추정)'): add['price'] = pr
+            if lv: add['lvl'] = lv
         if add: n.update(add); notes[k] = n; changed.append((k, add.get('name') or n.get('name')))
     if changed:
         json.dump(trip, open(TRIP, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
