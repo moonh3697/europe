@@ -623,7 +623,7 @@ async function loadShared(){
 }
 const ghRepo=()=>{const h=location.hostname.match(/^([A-Za-z0-9-]+)\.github\.io$/),seg=location.pathname.split('/').filter(Boolean);return h&&seg[0]?{o:h[1],r:seg[0],dir:seg.slice(1).filter(x=>!x.includes('.')).join('/')}:null};
 async function gh(tok,path,opt={}){
-  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),60000);
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),opt.slow?60000:20000);delete opt.slow;
   const r=await fetch('https://api.github.com'+path,{...opt,signal:ac.signal,headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
   clearTimeout(tm);if(!r.ok){const e=new Error('gh '+r.status);e.status=r.status;throw e}
   return r.json();
@@ -747,27 +747,45 @@ async function ghCommit(work,retry,onDone){window.__ghRetry=null;
   if(!g)return;if(!tok){askToken(retry);return}
   modal(`<h2>올리는 중</h2><p class="msg" id="ouM">준비 중…</p><div class="row"><button data-x id="ouX" disabled>닫기</button></div>`);
   const say=t=>{const m=$('#ouM');if(m)m.textContent=t},free=()=>{const x=$('#ouX');if(x)x.disabled=false};
-  try{const dir=(g.dir?g.dir+'/':'')+TRIP.replace(/\/$/,'');
-    for(let attempt=0;attempt<2;attempt++){
-      say('저장소 확인 중…');
-      const ref=await gh(tok,`/repos/${g.o}/${g.r}/git/ref/heads/main`),head=ref.object.sha,cm=await gh(tok,`/repos/${g.o}/${g.r}/git/commits/${head}`);
-      const cur=await gh(tok,`/repos/${g.o}/${g.r}/contents/${dir}/trip.json?ref=${head}`);
+  const dir=(g.dir?g.dir+'/':'')+TRIP.replace(/\/$/,''),api=`/repos/${g.o}/${g.r}`;
+  const u8b64=t=>{const b=new TextEncoder().encode(t);let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(x)};
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  // 연결이 잠깐 끊기거나 다른 저장과 겹치면 화면에 오류를 띄우기 전에 조용히 여러 번 다시 해 본다
+  const TRIES=6;
+  for(let attempt=0;attempt<TRIES;attempt++){
+    try{
+      say(attempt?`연결이 불안정해서 다시 올리는 중… (${attempt}/${TRIES-1})`:'저장소 확인 중…');
+      const cur=await gh(tok,`${api}/contents/${dir}/trip.json?ref=main&t=${Date.now()}`);
       const trip=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(cur.content).replace(/\s/g,'')),c=>c.charCodeAt(0))));
       trip.visits=Array.isArray(trip.visits)?trip.visits:[];trip.notes=trip.notes||{};trip.photos=trip.photos||{};
       const res=await work(trip,say);if(!res){free();return}
-      const tree=[],local={};let i=0;
-      for(const f of res.files||[]){say(`사진 올리는 중 ${++i}/${res.files.length}…`);const r=await gh(tok,`/repos/${g.o}/${g.r}/git/blobs`,{method:'POST',body:JSON.stringify({content:await b64(f.blob),encoding:'base64'})});tree.push({path:`${dir}/photos/${f.name}`,mode:'100644',type:'blob',sha:r.sha});local[f.name]=f.blob}
-      trip.updated=new Date().toISOString();say('여행 기록 저장 중…');
-      const tb=await gh(tok,`/repos/${g.o}/${g.r}/git/blobs`,{method:'POST',body:JSON.stringify({content:JSON.stringify(trip),encoding:'utf-8'})});
-      tree.push({path:`${dir}/trip.json`,mode:'100644',type:'blob',sha:tb.sha});
-      const nt=await gh(tok,`/repos/${g.o}/${g.r}/git/trees`,{method:'POST',body:JSON.stringify({base_tree:cm.tree.sha,tree})});
-      const nc=await gh(tok,`/repos/${g.o}/${g.r}/git/commits`,{method:'POST',body:JSON.stringify({message:res.msg,tree:nt.sha,parents:[head]})});
-      try{await gh(tok,`/repos/${g.o}/${g.r}/git/refs/heads/main`,{method:'PATCH',body:JSON.stringify({sha:nc.sha})})}catch(e){if((e.status===409||e.status===422)&&attempt===0)continue;throw e}
+      const local={};trip.updated=new Date().toISOString();
+      if(!(res.files||[]).length){
+        // 사진 없는 저장(이름·가격·한줄평 등)은 파일 하나만 바꾸면 되니 요청 한 번으로 끝낸다
+        say('여행 기록 저장 중…');
+        await gh(tok,`${api}/contents/${dir}/trip.json`,{method:'PUT',body:JSON.stringify({message:res.msg,content:u8b64(JSON.stringify(trip)),sha:cur.sha,branch:'main'})});
+      }else{
+        const ref=await gh(tok,`${api}/git/ref/heads/main`),head=ref.object.sha,cm=await gh(tok,`${api}/git/commits/${head}`);
+        const tree=[];let i=0;
+        for(const f of res.files){say(`사진 올리는 중 ${++i}/${res.files.length}…`);const r=await gh(tok,`${api}/git/blobs`,{method:'POST',slow:1,body:JSON.stringify({content:await b64(f.blob),encoding:'base64'})});tree.push({path:`${dir}/photos/${f.name}`,mode:'100644',type:'blob',sha:r.sha});local[f.name]=f.blob}
+        say('여행 기록 저장 중…');
+        const tb=await gh(tok,`${api}/git/blobs`,{method:'POST',body:JSON.stringify({content:JSON.stringify(trip),encoding:'utf-8'})});
+        tree.push({path:`${dir}/trip.json`,mode:'100644',type:'blob',sha:tb.sha});
+        const nt=await gh(tok,`${api}/git/trees`,{method:'POST',body:JSON.stringify({base_tree:cm.tree.sha,tree})});
+        const nc=await gh(tok,`${api}/git/commits`,{method:'POST',body:JSON.stringify({message:res.msg,tree:nt.sha,parents:[head]})});
+        await gh(tok,`${api}/git/refs/heads/main`,{method:'PATCH',body:JSON.stringify({sha:nc.sha})});
+      }
       enterShared(trip);for(const [fn,bl] of Object.entries(local))localUrl[fn]=URL.createObjectURL(bl);all(false);
       if(onDone)try{await onDone()}catch(e){}
-      $('#mbox').innerHTML=`<h2>올렸어요</h2><p class="msg">${esc(res.done)}</p><p class="msg">부모님 화면에는 1~3분 뒤에 보여요. 이름·설명이 빈 새 장소는 GitHub이 1~2분 안에 자동으로 채워요.</p><div class="row"><button data-x class="pri">확인</button></div>`;return}
-  }catch(e){if(e&&(e.status===401||e.status===403||e.status===404)){try{localStorage.removeItem('tl.gh')}catch(x){}askToken(retry,'토큰이 맞지 않거나 권한이 부족해요. europe 저장소에 Contents: Read and write 권한이 있는 토큰을 다시 넣어 주세요.');return}
-    window.__ghRetry=retry;say('중간에 끊겼어요. 이 화면으로 돌아오면 자동으로 이어서 올려요. (다시 시도를 눌러도 돼요)');free();const x=$('#ouX');if(x&&!$('#ouR')){x.insertAdjacentHTML('beforebegin','<button class="pri" id="ouR">다시 시도</button>');$('#ouR').onclick=()=>retry()}}
+      $('#mbox').innerHTML=`<h2>올렸어요</h2><p class="msg">${esc(res.done)}</p><p class="msg">부모님 화면에는 1~3분 뒤에 보여요. 이름·설명이 빈 새 장소는 GitHub이 1~2분 안에 자동으로 채워요.</p><div class="row"><button data-x class="pri">확인</button></div>`;return
+    }catch(e){
+      const st=e&&e.status;
+      if(st===401||st===403&&attempt>=1||st===404&&attempt>=1){try{localStorage.removeItem('tl.gh')}catch(x){}askToken(retry,'토큰이 맞지 않거나 권한이 부족해요. europe 저장소에 Contents: Read and write 권한이 있는 토큰을 다시 넣어 주세요.');return}
+      if(attempt<TRIES-1){await wait(document.visibilityState==='visible'?[800,1500,2500,4000,6000][attempt]:1500);continue}
+      window.__ghRetry=retry;say('인터넷이 계속 끊겨서 못 올렸어요. 와이파이·데이터를 확인하고 다시 시도를 눌러 주세요. (이 화면으로 돌아오면 자동으로 한 번 더 해 봐요)');free();const x=$('#ouX');if(x&&!$('#ouR')){x.insertAdjacentHTML('beforebegin','<button class="pri" id="ouR">다시 시도</button>');$('#ouR').onclick=()=>retry()}
+      return
+    }
+  }
 }
 async function ownerPhotos(fs,prepared){
   let items=prepared||null;
