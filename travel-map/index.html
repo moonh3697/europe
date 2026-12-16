@@ -284,10 +284,11 @@ let K=1;
 const zoom=d3.zoom().scaleExtent([1,6000]).on('zoom',e=>{root.attr('transform',e.transform);K=e.transform.k;sizePins();cityLabels()});
 svg.call(zoom).on('dblclick.zoom',null);
 function size(){const b=$('#mapBox');return [b.clientWidth,b.clientHeight]}
+function dayPl(){const ps=day==='all'?places:places.filter(p=>p.vs.some(v=>v.L.d===day));return ps.length?ps:places}
 function fit(list,dur=600){
-  if(LM){const ps=(list&&list.length?list:places);if(!ps.length){LM.setView([47,10],4);return}
+  if(LM){const ps=(list&&list.length?list:dayPl());if(!ps.length){LM.setView([47,10],4);return}
     LM.fitBounds(L.latLngBounds(ps.map(p=>[p.lat,p.lng])),{padding:[48,48],maxZoom:16,animate:dur>0});return}
-  const [w,h]=size(); const pts=(list&&list.length?list:places).map(p=>proj([p.lng,p.lat]));
+  const [w,h]=size(); const pts=(list&&list.length?list:dayPl()).map(p=>proj([p.lng,p.lat]));
   if(!pts.length){svg.transition().duration(dur).call(zoom.transform,d3.zoomIdentity.translate(w/2-500*w/1000,h/2-560*w/1000).scale(w/1000));return}
   const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
   const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
@@ -623,7 +624,9 @@ function enterShared(t){
   $('.list .sub').textContent='핀이나 항목을 누르면 사진과 설명을 볼 수 있어요.';
   const u=t.updated?new Date(t.updated):null;
   $('#note').textContent='가족과 공유한 여행 기록이에요'+(u&&!isNaN(u)?` · ${u.getMonth()+1}월 ${u.getDate()}일 ${String(u.getHours()).padStart(2,'0')}:${String(u.getMinutes()).padStart(2,'0')} 업데이트`:'');
-  day='all'; all(true);
+  if(!window.__dayInit){window.__dayInit=1;let td='';try{td=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris'}).format(new Date())}catch(e){}derive();day=days().includes(td)?td:'all';all(true);
+    const c=$('#days'),b=c&&c.querySelector('button.on');if(b&&day!=='all')c.scrollLeft=b.offsetLeft-c.clientWidth/2+b.offsetWidth/2}
+  else all(false);
 }
 async function loadShared(){
   if(!isSample||window.claude) return;
