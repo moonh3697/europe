@@ -284,7 +284,9 @@ let K=1;
 const zoom=d3.zoom().scaleExtent([1,6000]).on('zoom',e=>{root.attr('transform',e.transform);K=e.transform.k;sizePins();cityLabels()});
 svg.call(zoom).on('dblclick.zoom',null);
 function size(){const b=$('#mapBox');return [b.clientWidth,b.clientHeight]}
-function dayPl(){const ps=day==='all'?places:places.filter(p=>p.vs.some(v=>v.L.d===day));return ps.length?ps:places}
+function dayPl(){const ps=day==='all'?places:places.filter(p=>p.vs.some(v=>v.L.d===day));if(!ps.length)return places;if(day==='all'||ps.length<3)return ps;
+  const km=(a,b)=>Math.hypot((a.lng-b.lng)*Math.cos(a.lat*Math.PI/180),a.lat-b.lat)*111.3;let best=ps;let bn=0;
+  for(const c of ps){const g=ps.filter(q=>km(c,q)<=25);if(g.length>bn){bn=g.length;best=g}}return best}
 function fit(list,dur=600){
   if(LM){const ps=(list&&list.length?list:dayPl());if(!ps.length){LM.setView([47,10],4);return}
     LM.fitBounds(L.latLngBounds(ps.map(p=>[p.lat,p.lng])),{padding:[48,48],maxZoom:16,animate:dur>0});return}
@@ -521,7 +523,7 @@ async function initPhotos(){
 function all(refit){derive();if(!days().includes(day))day='all';renderDays();renderStats();renderList();drawMap();cityLabels();if(refit)fit()}
 
 /* ---------- events ---------- */
-$('#days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=b.dataset.d;renderDays();renderList();drawMap();fit(day==='all'?places:places.filter(p=>p.vs.some(v=>v.L.d===day)))});
+$('#days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day=b.dataset.d;renderDays();renderList();drawMap();fit(dayPl())});
 $('#list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;if(b.dataset.m!=null){const m=legs[+b.dataset.m];if(m){fit(m.ll.map(([lat,lng])=>({lat,lng})));$('#mapBox').scrollIntoView({behavior:'smooth',block:'start'})}return}open(b.dataset.k);const p=places.find(x=>x.k===b.dataset.k);fit([p,{lat:p.lat+0.004,lng:p.lng+0.004},{lat:p.lat-0.004,lng:p.lng-0.004}]);$('#mapBox').scrollIntoView({behavior:'smooth',block:'start'})});
 ['#d1','#d2','#minT'].forEach(s=>$(s).addEventListener('change',()=>{store.set('tl.range',[$('#d1').value,$('#d2').value]);store.set('tl.minT',$('#minT').value);all(true)}));
 $('#zin').onclick=()=>LM?LM.zoomIn():svg.transition().duration(250).call(zoom.scaleBy,2);
