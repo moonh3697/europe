@@ -356,7 +356,7 @@ function drawMap(){
 function renderDays(){
   const ds=days();
   $('#days').style.display=ds.length?'':'none';
-  $('#days').innerHTML=`<button data-d="all" class="${day==='all'?'on':''}">전체 ${ds.length}일</button>`+
+  $('#days').innerHTML=`<button data-d="all" class="${day==='all'?'on':''}">전체 ${(()=>{const a=$('#d1').value,b=$('#d2').value,n=a&&b?Math.round((Date.parse(b)-Date.parse(a))/864e5)+1:0;return n>0?n:ds.length})()}일</button>`+
     ds.map(d=>`<button data-d="${d}" class="${day===d?'on':''}"><span class="dot" style="background:${dayColor(d)}"></span>${fmtDay(d)}</button>`).join('');
 }
 function renderStats(){
